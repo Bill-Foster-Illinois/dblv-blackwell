@@ -6,7 +6,7 @@
 ___How can we tell if a GPU has been smuggled or stolen?___  
 ___How far away is it from where its Export License says it is supposed to be?___
 
-Under my *Chip Security Act*, GPU's and other advanced AI chips are required to have circuitry to uniquely identify themselves,  
+Under my ___Chip Security Act___, GPU's and other advanced AI chips are required to have circuitry to uniquely identify themselves,  
 __and to verify their location.__
 How can this work in practice, even for a data center with tens of thousands of GPU's?
 
@@ -17,15 +17,16 @@ Since nothing travels faster than the speed of light, the response time give us 
 For example, if the response time is under 10 microseconds, we know the GPU is within about a mile of the Sentry.
 
 ![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data centre's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
-*Delay-Based Location Verification (DBLV) - Conceptual Architecture: Multiple satellites determine location of a ground-based "Sentry" (iPhone or military downlink) and connects via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified within 15 cm, via iPhone's Ultra-Wide-Band (UWB). The FPGA dongle links via 100GbE optical fiber to the datacenter network spine to perform Delay-Based Location Verification (DBLV) and identity verification of an individual Blackwell GPU.*
+___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multiple satellites determine location of a ground-based "Sentry" (iPhone or military downlink) and connects via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified within 15 cm via iPhone's Ultra-Wide-Band (UWB) RF interface. The FPGA dongle links via 100 GbE optical fiber to the datacenter network spine to perform Delay-Based Location Verification (DBLV) that verifies both the identity and location of an individual Blackwell GPU._
 
-This repository shows that the round trip can be made with a stock data-centre GPU, on its own firmware, in NVIDIA's confidential-computing mode. It includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
+This code in this repository is a proof-of-principle demonstration that simultaneously measures the identity and round trip timing with a modern NVIDIA GPU, running its own stock firmware in confidential-computing mode. It includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
-The answer can't be faked by the machine around the GPU, because:
+**The location can't be faked by the operator of a smuggled GPU, because:**
 
-- **The Sentry runs the GPU's key exchange itself,** through a small relay added to NVIDIA's open-source driver. It hands the host every key the host needs to run the GPU, except one.
-- **The Sentry seals each round's secret (a nonce) with that one key.** The host can't read it, and can't seal one the GPU would accept.
-- **Only the GPU can open the nonce and encrypt the answer.** The Sentry stops its clock when an answer that opens to its nonce comes back.
+- **The Sentry interrogates the GPU's identity directly,** through SPDM attestation and key exchange operated through a small relay channel added to NVIDIA's open-source driver on its host CPU. The secure secret session key never leaves hands the host, or the secure private storage of the GPU's security coproessor (GSP).
+- **The Sentry seals and tags each measurement round's challenge secret (a "nonce") with that secret key.** Any eavesdropper, including the host, can't read it and can't seal a counterfeit one the GPU would accept.
+- **Only the GPU can open and decrypt the challenge nonce, then and re-encrypt and tag the response** using its copy of the secret key.
+- ** The Sentry stops its clock when an answer that opens to its nonce comes back.**
 
 ```mermaid
 sequenceDiagram
