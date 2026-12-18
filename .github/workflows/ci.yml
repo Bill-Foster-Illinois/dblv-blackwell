@@ -22,6 +22,13 @@ jobs:
         run: for f in $(git ls-files '*.sh'); do bash -n "$f"; done
       - name: Run the tests (stage 1)
         run: scripts/run-no-gpu-tests.sh
+      - name: Build the RDMA programs (stages 2 to 4)
+        run: |
+          test -x ~/dblv-build/sentry/dblv_live_rdma
+          scripts/build-sim-live.sh
+          cd semaphore-gate
+          gcc -O2 -Wall -Wextra -Werror -o dblv_gate dblv_gate.c live_link.c -lpthread
+          gcc -O2 -Wall -Wextra -Werror -DWITH_RDMA -o dblv_gate_rdma dblv_gate.c live_link.c live_rdma.c -libverbs -lrdmacm -lpthread
 
   driver-compiles:
     name: NVIDIA driver ${{ matrix.release }} compiles with the patches
@@ -37,3 +44,6 @@ jobs:
         run: sudo scripts/setup-ubuntu.sh --kernel-headers
       - name: Patch and compile
         run: scripts/check-driver-compiles.sh ${{ matrix.release }}
+      - name: Compile the shared-pages module
+        if: matrix.release == '595.112.07'
+        run: make -C semaphore-gate/shmem KDIR="$(ls -d /usr/src/linux-headers-*-generic | sort -V | tail -1)"

@@ -18,7 +18,7 @@ DRIVER_VERSION=595.112.07 sentry/check_keys/run_check.sh
 
 `check_keys` fetches five source files of NVIDIA's driver, cuts out its key-derivation functions, and compiles them **unchanged** beside the Sentry's own `nv_keys.c`. Both then derive every labelled key and 64 channels' key pairs, and the results are compared. It runs a second time with the relay's key-package hooks added to NVIDIA's functions: a package that withholds one channel's host-to-GPU key must give every other key exactly as before, and the filler in place of the withheld one.
 
-**Pass:** about 2,000 comparisons without the hooks and 2,400 with them, none failed, for each of releases 580, 595 and 620.
+**Pass:** about 2,010 comparisons without the hooks and 2,380 with them, none failed, for each of releases 580, 595 and 620.
 
 ## 1.2 The Sentry speaks SPDM
 
@@ -35,9 +35,9 @@ sentry/run_profile_tests.sh
 | `run_tests.sh` | The requester completes a session with DMTF's emulator in four scenarios, and refuses it in eight where the emulator is set up wrongly |
 | `run_nv_tests.sh` | Against a mock GPU in NVIDIA's framing: whole sessions, keys agreed, six kinds of faulty frame refused; every frame also framed by NVIDIA's own functions, compiled unchanged, with no difference |
 | `run_profile_tests.sh` | NVIDIA's chip profiles check, and the Sentry refuses a GPU whose chain leads to another root |
-| `dblv_nonce self-test` | 36 checks: AES-256-GCM against the specification's test case, sealing and checking nonces, the probe for a withheld key, and six faults it must catch |
+| `dblv_nonce self-test` | AES-256-GCM against the specification's test case, sealing and checking nonces, the probe for a withheld key, and six faults it must catch |
 
-**Pass:** every script ends with all checks passed.
+**Pass:** every script ends with "all scenarios passed" or "all checks passed". Some tests print `FAIL` on purpose, for a damaged answer that must fail; what counts is the last line.
 
 ## 1.3 The relay chain
 
@@ -46,7 +46,7 @@ spdm-relay/build.sh
 spdm-relay/run_relay_tests.sh
 ```
 
-The Sentry, the relay program and a mock GPU run together, with the relay's driver code compiled into an ordinary program. Five scenarios with the relay program alone, and eight with the driver files in the chain, including a key package withholding channel 8. **Pass:** 46 checks; the driver ends up holding exactly the key the Sentry sent.
+The Sentry, the relay program and a mock GPU run together, with the relay's driver code compiled into an ordinary program. Five scenarios with the relay program alone, and eight with the driver files in the chain, including a key package withholding channel 8. **Pass:** every check passes (about 140), and the driver ends up holding exactly the key the Sentry sent.
 
 ## 1.4 The gate test, against a simulated GPU
 
@@ -54,7 +54,7 @@ The Sentry, the relay program and a mock GPU run together, with the relay's driv
 bash semaphore-gate/sim/run_sim.sh
 ```
 
-The test that runs inside NVIDIA's driver on a real GPU (`uvm_dblv_gate_test.c`) is compiled unchanged against a simulated GPU and driver. 34 scenarios: good rounds, a doorbell the driver rings anyway, a nonce that arrives late or never, a damaged answer, strict mode, live rounds. **Pass:** all scenarios passed.
+The test that runs inside NVIDIA's driver on a real GPU (`uvm_dblv_gate_test.c`) is compiled unchanged against a simulated GPU and driver. The scenarios cover good rounds, a doorbell the driver rings anyway, a nonce that arrives late or never, a damaged answer, strict mode, live rounds. **Pass:** all scenarios passed.
 
 ## 1.5 Live rounds against the simulated GPU
 
