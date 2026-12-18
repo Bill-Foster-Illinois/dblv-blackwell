@@ -1,0 +1,25 @@
+# Build output (the build scripts write most of it to ~/dblv-build, outside the repository)
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+.*.cmd
+Module.symvers
+modules.order
+.tmp_versions/
+semaphore-gate/dblv_gate
+semaphore-gate/dblv_gate_rdma
+spdm-relay/spdm_relayd
+spdm-relay/driver-src-*/
+semaphore-gate/driver-src-*/
+
+# Run records and keys never belong here
+*.csv
+*.bin
+*key*.txt
+dblv-key
+results/
+
+# Your machines
+scripts/config.sh

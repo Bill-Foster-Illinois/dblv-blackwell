@@ -1,0 +1,90 @@
+# Delay-based location verification on NVIDIA Blackwell GPUs
+
+[![CI](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml/badge.svg)](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+How far away is a GPU? A verifier we call the **Sentry** can put an upper bound on it by timing a round trip. It sends the GPU a fresh secret, the GPU must answer with it, and nothing travels faster than light in fiber: about **150 metres of distance for each microsecond of round trip**.
+
+This repository shows that the round trip can be made with a stock data-centre GPU, on its own firmware, in NVIDIA's confidential-computing mode. It includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
+
+The answer can't be faked by the machine around the GPU, because:
+
+- **The Sentry runs the GPU's key exchange itself,** through a small relay added to NVIDIA's open-source driver. It hands the host every key the host needs to run the GPU, except one.
+- **The Sentry seals each round's secret (a nonce) with that one key.** The host can't read it, and can't seal one the GPU would accept.
+- **Only the GPU can open the nonce and encrypt the answer.** The Sentry stops its clock when an answer that opens to its nonce comes back.
+
+```mermaid
+sequenceDiagram
+    participant S as Sentry (verifier)
+    participant H as Host (untrusted)
+    participant G as GPU (confidential mode)
+    Note over S,G: Once, at start-up: the Sentry runs the GPU's SPDM session through the host<br/>and gives the host every key but one channel's host-to-GPU key
+    H->>S: ready: round k is queued, seal for this IV
+    S->>H: nonce sealed with the withheld key (clock starts)
+    H->>G: doorbell
+    G->>G: copy engine decrypts the nonce, encrypts the answer
+    G->>H: sealed answer
+    H->>S: answer (clock stops when it opens to the nonce)
+```
+
+## Results so far
+
+Measured on [Verda](https://verda.com)'s cloud, December 2026: an RTX PRO 6000 Blackwell Server Edition in a confidential VM, NVIDIA driver 595.112.07. Every round's answer was checked with the Sentry's own key.
+
+| What was timed | Fastest round trip | Rounds |
+|---|---|---|
+| The GPU alone: doorbell to sealed answer | **2.27–2.56 µs** | over a million |
+| The GPU with the host's key withheld, Sentry on the same machine (UDP) | **4.84 µs** | 100,000 |
+| The real GPU from another machine, over RDMA | **16.8 µs** (5% of rounds under 17.9) | 150,000 |
+| The same, over UDP through the kernel | 31.8 µs | 40,000 |
+| Two ordinary VMs, network and cards alone, GPU simulated | 10.0 µs | 395,000 |
+
+16.8 µs bounds the GPU to about 2.5 km, or about 2.15 km after subtracting the GPU's own proven 2.56 µs. Most of the rest is the cloud's network: about 11 µs of wire and switches. On a dedicated link or in one rack, a round of about 5–7 µs looks reachable. See [the results](docs/07-results.md) and [the network design note](docs/network-design.md).
+
+## Reproduce it
+
+The guide runs cheapest first. Stages 0 and 1 need no GPU and cost nothing.
+
+| Stage | What you do | Needs | Cost |
+|---|---|---|---|
+| [0. Build](docs/02-build.md) | Build everything and patch NVIDIA's open driver | Ubuntu 24.04 (or WSL) | free |
+| [1. No GPU](docs/03-no-gpu.md) | Run the self-tests and simulators: the keys match NVIDIA's, the relay works, the round's logic holds | the same | free |
+| [2. The network](docs/04-network-two-cpu-vms.md) | Time RDMA and live rounds between two cloud VMs | two small CPU VMs | about $0.25 |
+| [3. The GPU](docs/05-gpu-session.md) | Run the key exchange through the relay, measure the GPU's floor, withhold a key, run strict rounds | one confidential GPU VM | about $10 |
+| [4. Across a network](docs/06-gpu-from-another-machine.md) | Time the real GPU from another machine, over RDMA and UDP | the GPU VM and a CPU VM | in stage 3 |
+
+Start with [what you need](docs/01-what-you-need.md) and [how it works](docs/how-it-works.md). Before renting anything, read the [lessons learned](docs/08-lessons-learned.md): each one cost us a restart, or an afternoon.
+
+## What's in the repository
+
+| Folder | Contents |
+|---|---|
+| [`sentry/`](sentry) | The Sentry: an SPDM requester for NVIDIA's GPUs (on DMTF's libspdm), NVIDIA's key schedule, the nonce sealer and checker, and the live-round timer |
+| [`spdm-relay/`](spdm-relay) | The relay: a patch to NVIDIA's open driver and a small program, so that the Sentry runs the GPU's session and can withhold a key |
+| [`semaphore-gate/`](semaphore-gate) | The round on the GPU: a test added to NVIDIA's `nvidia-uvm` module, its runner, a GPU simulator, live rounds over UDP and RDMA, and the shared-pages module for confidential VMs |
+| [`scripts/`](scripts) | The session scripts used on the rented machines, made general |
+| [`docs/`](docs) | The step-by-step guide, results, lessons learned, and design notes |
+
+NVIDIA's driver is not included. The build scripts download [open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules) and apply the patches, checking the source first.
+
+## Status and limits
+
+This is a research prototype, tested on one kind of GPU (GB202) on one cloud.
+
+- **Withholding the key is a test of the idea, not a deployment.** A host can still load NVIDIA's stock driver and run the session itself. What would stop that, such as firmware that accepts only a Sentry-run session, is outside this repository.
+- **The distance bound subtracts only what is proven.** Delays on the Sentry's side may come out of the round trip. Delays on the host's side may not, except the GPU's measured floor.
+- **Hopper (H100) and B200 have not been run.** The code has paths for them, untested on hardware.
+
+## Contributing
+
+Questions, reproductions on other hardware and corrections are all welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem privately, see [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT, except the shared-pages kernel module (`semaphore-gate/shmem/`), which is dual MIT and GPL-2.0, as Linux requires a GPL-compatible module license. See [LICENSE](LICENSE) and [LICENSES/](LICENSES).
+
+## Acknowledgements
+
+Built on [NVIDIA open-gpu-kernel-modules](https://github.com/NVIDIA/open-gpu-kernel-modules), DMTF's [libspdm](https://github.com/DMTF/libspdm) and [spdm-emu](https://github.com/DMTF/spdm-emu), and Linux's RDMA stack. Measured on rented machines from [Verda](https://verda.com).
+
+If you use this work, please cite it: see [CITATION.cff](CITATION.cff).
