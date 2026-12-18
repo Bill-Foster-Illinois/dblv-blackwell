@@ -3,14 +3,14 @@
 [![CI](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml/badge.svg)](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-How can we tell if a GPU has been smuggled or stolen?  
-How far away is it from where its Export License says it is supposed to be?
+___How can we tell if a GPU has been smuggled or stolen?___  
+___How far away is it from where its Export License says it is supposed to be?___
 
 Under my *Chip Security Act*, GPU's and other advanced AI chips are required to have circuitry to uniquely identify themselves,  
-and to verify their location.
+__and to verify their location.__
 How can this work in practice, even for a data center with tens of thousands of GPU's?
 
-This research project provides answers to the key question:  
+This research project answers the key question:  
 ___How rapidly can a modern NVIDIA GPU respond to a "roll call" from a trusted electronics "Sentry" at a known location?___  
 
 Since nothing travels faster than the speed of light, the response time give us an upper bound on the distance:  
