@@ -5,6 +5,10 @@
 
 How far away is a GPU? A verifier we call the **Sentry** can put an upper bound on it by timing a round trip. It sends the GPU a fresh secret, the GPU must answer with it, and nothing travels faster than light in fiber: about **150 metres of distance for each microsecond of round trip**.
 
+![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data centre's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
+
+*Distance Bounding Location Verification (DBLV) - Conceptual Architecture: Multiple satellites determine location of a ground-based receiver (iPhone or military downlink), which verifies <15 cm physical proximity via Ultra-Wide-Band (UWB) and connects via USB-C to a compact Secure FPGA Dongle. The FPGA dongle links via 100GbE optical fiber to the datacenter network spine to perform Distance-Based Location Verification (DBLV) against a target Blackwell GPU.*
+
 This repository shows that the round trip can be made with a stock data-centre GPU, on its own firmware, in NVIDIA's confidential-computing mode. It includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
 The answer can't be faked by the machine around the GPU, because:
