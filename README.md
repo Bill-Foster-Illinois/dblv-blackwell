@@ -1,13 +1,23 @@
-# Delay-based location verification on NVIDIA Blackwell GPUs
+# Delay-based location verification of NVIDIA Blackwell GPUs
 
 [![CI](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml/badge.svg)](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-How far away is a GPU? A verifier we call the **Sentry** can put an upper bound on it by timing a round trip. It sends the GPU a fresh secret, the GPU must answer with it, and nothing travels faster than light in fiber: about **150 metres of distance for each microsecond of round trip**.
+How can we tell if a GPU has been smuggled or stolen?  
+How far away is it from where its Export License says it is supposed to be?
+
+Under my *Chip Security Act*, GPU's and other advanced AI chips are required to have circuitry to uniquely identify themselves,  
+and to verify their location.
+How can this work in practice, even for a data center with tens of thousands of GPU's?
+
+This research project provides answers to the key question:  
+___How rapidly can a modern NVIDIA GPU respond to a "roll call" from a trusted electronics "Sentry" at a known location?___  
+
+Since nothing travels faster than the speed of light, the response time give us an upper bound on the distance:  
+For example, if the response time is under 10 microseconds, we know the GPU is within about a mile of the Sentry.
 
 ![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data centre's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
-
-*Delay-Based Location Verification (DBLV) - Conceptual Architecture: Multiple satellites determine location of a ground-based receiver (iPhone or military downlink), which verifies <15 cm physical proximity via Ultra-Wide-Band (UWB) and connects via USB-C to a compact Secure FPGA Dongle. The FPGA dongle links via 100GbE optical fiber to the datacenter network spine to perform Delay-Based Location Verification (DBLV) against a target Blackwell GPU.*
+*Delay-Based Location Verification (DBLV) - Conceptual Architecture: Multiple satellites determine location of a ground-based "Sentry" (iPhone or military downlink) and connects via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified within 15 cm, via iPhone's Ultra-Wide-Band (UWB). The FPGA dongle links via 100GbE optical fiber to the datacenter network spine to perform Delay-Based Location Verification (DBLV) and identity verification of an individual Blackwell GPU.*
 
 This repository shows that the round trip can be made with a stock data-centre GPU, on its own firmware, in NVIDIA's confidential-computing mode. It includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
