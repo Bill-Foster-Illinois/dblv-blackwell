@@ -6,8 +6,8 @@
 ___How can we tell if a GPU has been smuggled or stolen?___  
 ___How far away is it from where its Export License says it is supposed to be?___
 
-Under my ___Chip Security Act___, GPUs and other advanced AI chips are required to have circuitry to uniquely identify themselves,  
-__and to verify their location.__
+Under the ___Chip Security Act___, which I co-lead, exported data-center GPUs and other advanced AI chips would have to carry a security mechanism that can verify they have not been diverted,  
+__for example by verifying their location with a "ping" from a trusted server.__
 How can this work in practice, even for a data center with tens of thousands of GPUs?
 
 This research project answers the key question:  
