@@ -29,8 +29,11 @@
 # Stop anything that uses the GPU first (containers, a desktop session,
 # training jobs). The script stops nvidia-persistenced itself.
 #
-# Loading the module does not start the GPU. The driver starts it, and
-# begins to wait for a Sentry, when something first uses the GPU.
+# On some machines, such as Verda's confidential image, the GPU starts as
+# soon as the module loads, and its firmware gives up if the session starts
+# 3 to 5 seconds late. So start the relay program and the Sentry first.
+# Elsewhere the driver starts the GPU, and begins to wait for a Sentry,
+# when something first uses it, such as nvidia-smi.
 #
 # In confidential-computing mode the patched modules must be the first
 # driver after a boot. Once any NVIDIA driver has run and unloaded, the GPU
