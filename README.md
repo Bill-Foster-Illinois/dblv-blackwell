@@ -3,8 +3,7 @@
 [![CI](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml/badge.svg)](https://github.com/Bill-Foster-Illinois/dblv-blackwell/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-___How can we tell if a GPU has been smuggled or stolen?___  
-___How far away is it from where its Export License says it is supposed to be?___
+### How can we tell if a GPU has been smuggled or stolen?<br>How far away is it from where its Export License says it is supposed to be?
 
 Under the ___Chip Security Act___, which I co-lead in the US House, exported advanced GPUs and other AI chips would have to carry a security mechanism that can verify they have not been diverted, by verifying their location, for example with a timed "ping" from a trusted server.
 
