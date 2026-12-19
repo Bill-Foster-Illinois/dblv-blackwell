@@ -28,6 +28,7 @@ ___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multi
 - **The Sentry simultaneously measures the round-trip time of the challenge and response, and the validity of the response packet,** verifying both the GPU's identity and the round-trip time from the Sentry.
 - **Since nothing travels faster than light, the round-trip time sets an upper bound on the distance between the Sentry and the GPU.**
 
+### Challenge / Response Timing Sequence
 ```mermaid
 sequenceDiagram
     participant S as Sentry (verifier)
@@ -43,7 +44,7 @@ sequenceDiagram
     Note over S: Sentry records arrival time,<br/>verifies sealed response
 ```
 
-### The Code in this Repository ###
+### The Code in this Repository
 
 The code in this repository is a proof-of-principle demonstration that confirms the identity and measures the round trip timing from a modern NVIDIA GPU, running standard firmware in confidential-computing mode. For these tests, the Sentry's role is emulated by a CPU on the same network fabric in a cloud GPU rental facility.  The repository includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
@@ -58,7 +59,7 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 | The GPU's AES in CC: doorbell to sealed response | **2.27–2.56 µs** | over a million |
 | The GPU in CC, Sentry on the same machine (UDP) | **4.84 µs** | 100,000 |
 | Two ordinary VMs over RDMA, GPU simulated | 11.7 µs | 395,000 |
-| The real GPU from another machine, over RDMA | **16.8 µs** (5% of rounds under 17.9) | 150,000 |
+| The real GPU from another machine, over RDMA | **16.8 µs** | 150,000 |
 
 16.8 µs bounds the GPU to about 2.5 km, or about 2.15 km after subtracting the GPU's own proven 2.56 µs.  
 Most of the rest is the rental cloud's network: about 11 µs of wire and switches between the machines, measured by the cards' own time stamps.  
