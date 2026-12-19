@@ -6,13 +6,12 @@
 ___How can we tell if a GPU has been smuggled or stolen?___  
 ___How far away is it from where its Export License says it is supposed to be?___
 
-Under the ___Chip Security Act___, which I co-lead, exported data-center GPUs and other advanced AI chips would have to carry a security mechanism that can verify they have not been diverted,  
-__for example by verifying their location with a "ping" from a trusted server.__
+Under the ___Chip Security Act___, which I co-lead, exported GPUs and other advanced AI chips would have to carry a security mechanism that can verify they have not been diverted, for example by verifying their location with a timed "ping" from a trusted server.
 
 How can this work in practice, even for a data center with tens of thousands of GPUs?
 
 This research project answers the key question:  
-___How rapidly can a modern NVIDIA GPU securely respond to a "roll call" from a trusted electronic "Sentry" at a known location?___  
+___How rapidly can a modern NVIDIA GPU securely respond to a "ping" from a trusted electronic "Sentry" at a known location?___  
 
 Since nothing travels faster than the speed of light, the response time gives us an upper bound on the distance:  
 For example, if the response time is under 10 microseconds, we know the GPU is within about a mile of the Sentry.
@@ -20,15 +19,14 @@ For example, if the response time is under 10 microseconds, we know the GPU is w
 ![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data centre's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
 ___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multiple satellites locate a ground-based "Sentry" (iPhone with authenticated GNSS, or military downlink) connected via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified within 15 cm via iPhone's Ultra-Wide-Band (UWB) RF interface. The FPGA dongle links via 100 GbE optical fiber to the datacenter network spine to perform Delay-Based Location Verification (DBLV) by measuring the timing of challenge and response packets that verify both the identity and location of an individual Blackwell GPU._
 
-The code in this repository is a proof-of-principle demonstration that simultaneously measures the identity and round trip timing with a modern NVIDIA GPU, running its own stock firmware in confidential-computing mode, with the Sentry's timing role emulated by a CPU on the same network fabric.  It includes everything needed to reproduce the experiments on a cloud rental GPU: the code, step-by-step guides, the measurements, and the lessons learned along the way.
+The code in this repository is a proof-of-principle demonstration that confirms the identity and measures the round trip timing from a modern NVIDIA GPU, running its own stock firmware in confidential-computing mode. The Sentry's timing role is emulated by a CPU on the same network fabric.  It includes everything needed to reproduce the experiments on a cloud rental GPU: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
 **The location can't be faked by the operator of a smuggled GPU, because:**
 
-- **The Sentry securely confirms the GPU's identity,** through SPDM: it checks the GPU's certificate chain and runs the session key exchange. It then gives the host every key it needs to run the GPU except one: the secret key that seals the challenge, which exists only in the Sentry and inside the GPU.
-- **The Sentry seals and tags a new random challenge secret ("nonce") for each timing measurement with that secret key.**
-- **Any eavesdropper, including the host CPU, can't read it and can't seal a counterfeit one the GPU would accept.**
-- **Only the GPU can open and decrypt the challenge nonce, then re-encrypt and tag the response** under a second key. The host holds that one, but it can't know the nonce until the GPU has opened it, so a correct response proves the GPU itself did.
-- **The Sentry measures the round-trip time of the challenge and the validity of the return packet, simultaneously verifying both the GPU's identity and the round-trip time from the Sentry.**
+- **The Sentry securely confirms the GPU's identity,** through SPDM: it checks the GPU's certificate chain and establishes a shared secret key that exists only in the Sentry and inside the GPU chip's secure private storage.
+- **For Each timing measurement, the Sentry generates a new random challenge "nonce" that it seals with that secret key.**
+- **Only the GPU contains the key to decrypt the challenge nonce** so when it correctly returns the nonce to the Sentry, that proves the response came from the correct GPU.
+- **The Sentry measures the round-trip time of the challenge and the validity of the return packet,** simultaneously verifying both the GPU's identity and the round-trip time from the Sentry.
 
 ```mermaid
 sequenceDiagram
