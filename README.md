@@ -27,7 +27,7 @@ The code in this repository is a proof-of-principle demonstration that confirms 
 - **The GPU uses the secret key to initialize its confidential AES encryption logic,** enabling it to receive messages wrapped in the secret key.
 - **For each timing measurement, the Sentry generates a new random challenge "nonce".** The nonce is random and unpredictable, so the location cannot be spoofed by "replaying" old stale nonce responses to the Sentry.
 - **Apart from the Sentry, only the GPU's AES logic can decrypt the challenge nonce,** so when the GPU correctly returns the nonce to the Sentry, that proves the response came from the correct GPU.
-- **The Sentry measures the round-trip time of the challenge and response, and the validity of the return packet,** simultaneously verifying both the GPU's identity and the round-trip time from the Sentry.
+- **The Sentry simultaneously measures the round-trip time of the challenge and response, and the validity of the return packet,** verifying both the GPU's identity and the round-trip time from the Sentry.
 - **Since nothing travels faster than light, the round-trip time sets an upper bound on the distance between the Sentry and the GPU.** For example, if the response time is 10 microseconds, the GPU must be within 1.5km  (about 1 mile) of the Sentry.
 
 ```mermaid
