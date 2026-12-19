@@ -6,7 +6,7 @@
 ___How can we tell if a GPU has been smuggled or stolen?___  
 ___How far away is it from where its Export License says it is supposed to be?___
 
-Under the ___Chip Security Act___, which I co-lead, exported GPUs and other advanced AI chips would have to carry a security mechanism that can verify they have not been diverted, for example by verifying their location with a timed "ping" from a trusted server.
+Under the ___Chip Security Act___, which I co-lead, exported advanced GPUs and other AI chips would have to carry a security mechanism that can verify they have not been diverted, by verifying their location, for example with a timed "ping" from a trusted server.
 
 How can this work in practice, even for a data center with tens of thousands of GPUs?
 
@@ -23,9 +23,9 @@ The code in this repository is a proof-of-principle demonstration that confirms 
 
 **The location can't be faked by the operator of a smuggled GPU, because:**
 
-- **The Sentry securely confirms the GPU's identity,** through SPDM: it checks the GPU's certificate chain and establishes a shared secret key that exists only in the Sentry and inside the GPU chip's secure private storage.
-- **For Each timing measurement, the Sentry generates a new random challenge "nonce" that it seals with that secret key.**
-- **Only the GPU contains the key to decrypt the challenge nonce** so when it correctly returns the nonce to the Sentry, that proves the response came from the correct GPU.
+- **The Sentry securely confirms the GPU's identity,** through SPDM: it checks the GPU's certificate chain and establishes a shared secret key that exists only in the Sentry and inside the GPU chip.
+- **For each timing measurement, the Sentry generates a new random challenge "nonce" that it seals with that secret key.**
+- **Apart from the Sentry, only the GPU holds the key to decrypt the challenge nonce,** so when it correctly returns the nonce to the Sentry, that proves the response came from the correct GPU.
 - **The Sentry measures the round-trip time of the challenge and the validity of the return packet,** simultaneously verifying both the GPU's identity and the round-trip time from the Sentry.
 
 ```mermaid
