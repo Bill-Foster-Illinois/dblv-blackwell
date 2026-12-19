@@ -57,4 +57,4 @@ Only delays on the Sentry's side may be subtracted, and on the host's side only 
 - That a host can't simply load NVIDIA's stock driver and run the session itself. Stopping that needs a change outside this repository, for example in the GPU's firmware.
 - A clean, subtractable measure of the Sentry's own share over RDMA.
 
-The raw records (CSV files from each run, logs) are attached to the repository's first release, about 23 MB.
+The raw records (CSV files from each run, logs) are attached to the repository's [first release](https://github.com/Bill-Foster-Illinois/dblv-blackwell/releases/tag/v1.0): one archive of about 20 MB, about 98 MB unpacked.

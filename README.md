@@ -22,11 +22,11 @@ ___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multi
 ### The location can't be faked by the operator of a smuggled GPU, because:
 
 - **The Sentry securely confirms the GPU's identity through SPDM:** it checks the GPU's certificate chain and establishes a shared secret key that exists only in the Sentry and inside the GPU chip.
-- **The GPU uses the secret key to initialize its confidential AES encryption logic,** enabling it to receive messages wrapped in the secret key.
+- **The GPU uses the secret key to initialize its confidential AES encryption logic,** enabling it to receive messages sealed with the secret key.
 - **For each timing measurement, the Sentry generates a new random challenge "nonce".** The nonce is random and unpredictable, so the location cannot be spoofed by "replaying" old stale nonce responses to the Sentry.
-- **The Sentry wraps the challenge nonce in the secret key that only the GPU's AES logic can decrypt.** So when the GPU correctly returns the nonce to the Sentry, that proves the response came from the correct GPU.
+- **The Sentry seals the challenge nonce with the secret key, which, apart from the Sentry, only the GPU's AES logic holds.** So when the GPU correctly returns the nonce to the Sentry, that proves the response came from the correct GPU.
 - **The Sentry simultaneously measures the round-trip time of the challenge and response, and the validity of the response packet,** verifying both the GPU's identity and the round-trip time from the Sentry.
-- **Since nothing travels faster than light, the round-trip time sets an upper bound on the distance between the Sentry and the GPU.** For example, if the response time is 10 microseconds, the GPU must be within 1.5km  (about 1 mile) of the Sentry.
+- **Since nothing travels faster than light, the round-trip time sets an upper bound on the distance between the Sentry and the GPU.**
 
 The code in this repository is a proof-of-principle demonstration that confirms the identity and measures the round trip timing from a modern NVIDIA GPU, running standard firmware in confidential-computing mode. For these tests, the Sentry's role is emulated by a CPU on the same network fabric in a cloud GPU rental facility.  The repository includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
@@ -43,10 +43,11 @@ sequenceDiagram
     G->>H: sealed answer
     H->>S: answer (clock stops when it opens to the nonce)
 ```
+
 ## Results so far
 
-Measured on [Verda](https://verda.com)'s cloud, December 2026: an RTX PRO 6000 Blackwell Server Edition in a confidential VM, NVIDIA driver 595.112.07.
-Network tests used the rental cloud's Virtual Network Interface Cards; direct access to the NIC's hardware should be faster.
+Measured on [Verda](https://verda.com)'s cloud, December 2026: an RTX PRO 6000 Blackwell Server Edition in confidential-computing (CC) mode, in a confidential VM, NVIDIA driver 595.112.07.
+Network tests used the rental cloud's network: each VM had its own hardware share (an SR-IOV function) of a real ConnectX-6 Dx card at 100 Gbit/s, using RDMA over Ethernet (RoCE), so the hypervisor was not in the data path.
 Every answer was cryptographically verified: by the Sentry with its own key, or, for the GPU-alone runs, by the test.
 
 | What was timed | Fastest round trip | Rounds |
@@ -58,13 +59,13 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 | The same, over UDP through the kernel | 31.8 µs | 40,000 |
 
 16.8 µs bounds the GPU to about 2.5 km, or about 2.15 km after subtracting the GPU's own proven 2.56 µs.  
-Most of the rest is the rental cloud's network, about 11 µs of wire, switches, and and software delays from having to use a Virtual Network Interface Card.  
-With direct access to a dedicated NIC and a faster (Infinband or RoCE) link, a round of about 5–7 µs looks reachable.  
+Most of the rest is the rental cloud's network: about 11 µs of wire and switches between the machines, measured by the cards' own time stamps.  
+On a shorter path, such as a dedicated link or one rack with fewer switches, a round of about 5–7 µs looks reachable.  
 See [the results](docs/07-results.md) and [the network design note](docs/network-design.md).
 
 ## How to Reproduce it
 
-The guide runs the cheapest tests on cloud rentals first.  
+The guide runs the cheapest tests first.  
 Stages 0 and 1 need no GPU and cost nothing, and just verify the software setup on your local machine.
 
 | Stage | What you do | Needs | Cost |
@@ -93,7 +94,7 @@ NVIDIA's driver is not included. The build scripts download [open-gpu-kernel-mod
 
 This is a research prototype, tested on one kind of GPU (GB202) on one cloud.
 
-- **Running the SPDM on the Sentry, then returning all keys except the Secret key to the Host's modified driver is a kluge to test the idea.** A less clumsy deployment would require additional modifications to the driver, and ideally a firmware update to answer nonce challengess directly.
+- **Running SPDM on the Sentry, then giving the host's modified driver every key except the secret key, is a kluge to test the idea.** Nothing yet stops a host from running the session itself with NVIDIA's stock driver. Closing that would take a firmware update, ideally one that answers nonce challenges directly.
 - **The inferred distance bound subtracts only what is proven.** Delays on the Sentry's side may come out of the round trip. Delays on the host's side may not, except the GPU's measured floor.  For tests on bare metal NICs and GPUs, this will become more significant.
 - **Hopper (H100) and B200 have not been run.** The code has paths for them, untested on hardware.  Volunteers welcome!
 
