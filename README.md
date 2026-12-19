@@ -16,8 +16,8 @@ ___How rapidly can a modern NVIDIA GPU securely respond to a "ping" from a trust
 Since nothing travels faster than the speed of light, the response time gives us an upper bound on the distance:  
 For example, if the response time is under 10 microseconds, we know the GPU is within 1.5 km (about 1 mile) of the Sentry.
 
-![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data centre's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
-___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multiple satellites locate a ground-based "Sentry" (iPhone with authenticated GNSS, or military downlink) connected via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified to within 15 cm via iPhone's Ultra-Wide-Band (UWB) RF interface. The FPGA dongle links via 100 GbE optical fiber to the datacenter network spine to perform Delay-Based Location Verification (DBLV) by measuring the timing of challenge and response packets that verify both the identity and location of an individual Blackwell GPU._
+![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data center's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
+___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multiple satellites locate a ground-based "Sentry" (iPhone with authenticated GNSS, or military downlink) connected via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified to within 15 cm via iPhone's Ultra-Wide-Band (UWB) RF interface. The FPGA dongle links via 100 GbE optical fiber to the data center network spine to perform Delay-Based Location Verification (DBLV) by measuring the timing of challenge and response packets that verify both the identity and location of an individual Blackwell GPU._
 
 ### The location can't be faked by the operator of a smuggled GPU, because:
 
@@ -27,10 +27,6 @@ ___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multi
 - **The Sentry seals the challenge nonce with the secret key, which, apart from the Sentry, only the GPU's AES logic holds.** So when the GPU correctly returns the nonce to the Sentry, that proves the response came from the correct GPU and nowhere else.
 - **The Sentry simultaneously measures the round-trip time of the challenge and response, and the validity of the response packet,** verifying both the GPU's identity and the round-trip time from the Sentry.
 - **Since nothing travels faster than light, the round-trip time sets an upper bound on the distance between the Sentry and the GPU.**
-
-### The Code in this Repository ###
-
-The code in this repository is a proof-of-principle demonstration that confirms the identity and measures the round trip timing from a modern NVIDIA GPU, running standard firmware in confidential-computing mode. For these tests, the Sentry's role is emulated by a CPU on the same network fabric in a cloud GPU rental facility.  The repository includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
 ```mermaid
 sequenceDiagram
@@ -47,6 +43,10 @@ sequenceDiagram
     Note over S: Sentry records arrival time,<br/>verifies sealed response
 ```
 
+### The Code in this Repository ###
+
+The code in this repository is a proof-of-principle demonstration that confirms the identity and measures the round trip timing from a modern NVIDIA GPU, running standard firmware in confidential-computing mode. For these tests, the Sentry's role is emulated by a CPU on the same network fabric in a cloud GPU rental facility.  The repository includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
+
 ## Results so far
 
 Measured on [Verda](https://verda.com)'s cloud, December 2026: an RTX PRO 6000 Blackwell Server Edition in confidential-computing (CC) mode, in a confidential VM, NVIDIA driver 595.112.07.
@@ -57,7 +57,7 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 |---|---|---|
 | The GPU's AES in CC: doorbell to sealed response | **2.27–2.56 µs** | over a million |
 | The GPU in CC, Sentry on the same machine (UDP) | **4.84 µs** | 100,000 |
-| Two ordinary VMs, network and cards alone, GPU simulated | 10.0 µs | 395,000 |
+| Two ordinary VMs over RDMA, GPU simulated | 11.7 µs | 395,000 |
 | The real GPU from another machine, over RDMA | **16.8 µs** (5% of rounds under 17.9) | 150,000 |
 
 16.8 µs bounds the GPU to about 2.5 km, or about 2.15 km after subtracting the GPU's own proven 2.56 µs.  
