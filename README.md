@@ -23,7 +23,7 @@ This code in this repository is a proof-of-principle demonstration that simultan
 
 **The location can't be faked by the operator of a smuggled GPU, because:**
 
-- **The Sentry securely identifies the GPU's identity,** through SPDM attestation and session key exchange. The secret session key exists only in the Sentry and the private memory of the GPU's security coprocessor (GSP).**
+- **The Sentry securely confirms the GPU's identity,** through SPDM attestation and session key exchange. The secret session key exists only in the Sentry and the private memory of the GPU's security coprocessor (GSP).**
 - **The Sentry seals and tags a new random challenge secret ("nonce") for each timing measurement with that secret key.**
 - **Any eavesdropper, including the host CPU, can't read it and can't seal a counterfeit one the GPU would accept.**
 - **Only the GPU can open and decrypt the challenge nonce, then re-encrypt and tag the response** using its copy of the secret key.**
