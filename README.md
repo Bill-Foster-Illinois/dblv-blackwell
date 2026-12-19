@@ -56,14 +56,14 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 
 | What was timed | Fastest round trip | Rounds |
 |---|---|---|
-| The GPU's AES in CC: doorbell to sealed response | **2.27–2.56 µs** | over a million |
+| The GPU's AES in CC: doorbell to sealed response | **2.27 µs** | over a million |
 | The GPU in CC, Sentry on the same machine (UDP) | **4.84 µs** | 100,000 |
 | Two ordinary VMs over RDMA, GPU simulated | 11.7 µs | 395,000 |
 | The real GPU from another machine, over RDMA | **16.8 µs** | 150,000 |
 
-16.8 µs bounds the GPU to about 2.5 km, or about 2.15 km after subtracting the GPU's own proven 2.56 µs.  
+16.8 µs bounds the GPU to about 2.5 km, or about 2.2 km after subtracting the GPU's own proven 2.27 µs.  
 Most of the rest is the rental cloud's network: about 11 µs of wire and switches between the machines, measured by the cards' own time stamps.  
-On a shorter path, such as a dedicated link or one rack with fewer switches, a round of about 5–7 µs looks reachable.  
+On a faster path, such as a direct connection to the network spine of a data center, a round trip time of about 6.5–10 µs looks reachable.  
 See [the results](docs/07-results.md) and [the network design note](docs/network-design.md).
 
 ## How to Reproduce it
@@ -80,6 +80,8 @@ Stages 0 and 1 need no GPU and cost nothing, and just verify the software setup 
 | [4. Across a network](docs/06-gpu-from-another-machine.md) | Time the real GPU from another machine, over RDMA and UDP | the GPU VM and a CPU VM | in stage 3 |
 
 Start with [what you need](docs/01-what-you-need.md) and [how it works](docs/how-it-works.md). Before renting anything, read the [lessons learned](docs/08-lessons-learned.md): each one cost us a restart, or an afternoon.
+
+**Or let an AI agent drive.** Most of this project was done by Claude Code with Claude Opus 5.5, including running the rented machines. If you are brave, point an AI coding agent such as Claude Code at this repository, open an account at Verda or a similar GPU rental service with a prepaid balance of about $30 and no automatic top-up, sign in to its console in your browser, and see what happens. Stay nearby to approve what it does, and check at the end that every VM and its disk is deleted: stopped VMs still bill.
 
 ## What's in the repository
 
