@@ -59,4 +59,4 @@ The Sentry's clock bounds the distance only if every delay counted is real trave
 - **Only delays on the Sentry's side may be subtracted**, such as its own software or card, once measured.
 - **On the host's side, nothing may be subtracted** except the GPU's own floor, once proven. A host could hide distance in any other delay it claims.
 
-So far: 16.8 µs from another machine, about 2.5 km, or 2.15 km after subtracting the GPU's 2.56 µs. See [the results](07-results.md).
+So far: 16.8 µs from another machine, about 2.5 km, or 2.2 km after subtracting the GPU's 2.27 µs. See [the results](07-results.md).

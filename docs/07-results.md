@@ -33,11 +33,11 @@ Everything measured so far, in one place. All on Verda's cloud, December 11 and 
 
 A round trip of *t* µs bounds the distance to about 150 × *t* metres: nothing travels faster than light in a vacuum, about 300 m a µs, and the signal goes there and back. Light in fiber covers only about 200 m a µs, but a cheater could relay by radio, so the bound uses the vacuum speed.
 
-| From | Round trip | Bound | Bound less the GPU's floor (2.56 µs) |
+| From | Round trip | Bound | Bound less the GPU's floor (2.27 µs) |
 |---|---|---|---|
-| The real GPU, from another machine, today | 16.82 µs | 2.5 km | 2.15 km |
+| The real GPU, from another machine, today | 16.82 µs | 2.5 km | 2.2 km |
 | The same with the cloud's placement as good as between the CPU VMs | about 13 µs (estimate) | about 2.0 km | about 1.6 km |
-| A dedicated link or one rack, bare metal (estimate) | about 5–7 µs | about 0.75–1.0 km | about 0.35–0.65 km |
+| A dedicated link or one rack, bare metal (estimate) | about 5–7 µs | about 0.75–1.0 km | about 0.4–0.7 km |
 
 Only delays on the Sentry's side may be subtracted, and on the host's side only the GPU's proven floor. A host could hide distance in any other delay it reports. The estimates in the last two rows are from the parts above, not measured.
 

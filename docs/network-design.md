@@ -9,7 +9,7 @@ The Sentry is a trusted CPU, linked to the data centre's network spine by about 
 | Round trip | Distance bound | |
 |---|---|---|
 | 10 µs | 1.5 km | Light in vacuum covers 150 m of distance for each microsecond of round trip. An attacker could relay faster than fiber, so the bound uses vacuum. |
-| 7.7 µs | 1.15 km | The same, if the GPU's own 2.3 µs is accepted as a floor no attacker can shorten. |
+| 7.73 µs | 1.16 km | The same, if the GPU's own 2.27 µs is accepted as a floor no attacker can shorten. |
 
 A GPU moved to another building, or another site, then fails. A GPU moved within the same hall does not.
 

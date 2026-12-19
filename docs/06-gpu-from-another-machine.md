@@ -45,7 +45,7 @@ It copies the session's test-only key to the Sentry's VM, starts a runner on the
 - **The real GPU answers a Sentry on another machine, with a key withheld from its host.** Over RDMA it took half as long as over UDP.
 - **The network is most of it.** 16.9 µs less the GPU's 2.6 leaves about 14.3 µs for the cards, the wire and the polling. The GPU VM sat farther from the CPU VMs than they sat from each other: 11.3 µs of wire, against 7.3. Both CPU VMs were the same distance from it.
 - **Warm-up reads hold the 5% point after a gap:** 17.9 µs, against 27.1 without.
-- **The distance bound:** 16.88 µs is about 2.5 km at 150 m/µs; less the GPU's proven 2.56 µs floor, about 2.15 km.
+- **The distance bound:** 16.88 µs is about 2.5 km at 150 m/µs; less the GPU's proven 2.27 µs floor, about 2.2 km.
 
 ## Tried, and no help
 
