@@ -24,9 +24,11 @@ ___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multi
 - **The Sentry securely confirms the GPU's identity through SPDM:** it checks the GPU's certificate chain and establishes a shared secret key that exists only in the Sentry and inside the GPU chip.
 - **The GPU uses the secret key to initialize its confidential AES encryption logic,** enabling it to receive messages sealed with the secret key.
 - **For each timing measurement, the Sentry generates a new random challenge "nonce".** The nonce is random and unpredictable, so the location cannot be spoofed by "replaying" old stale nonce responses to the Sentry.
-- **The Sentry seals the challenge nonce with the secret key, which, apart from the Sentry, only the GPU's AES logic holds.** So when the GPU correctly returns the nonce to the Sentry, that proves the response came from the correct GPU.
+- **The Sentry seals the challenge nonce with the secret key, which, apart from the Sentry, only the GPU's AES logic holds.** So when the GPU correctly returns the nonce to the Sentry, that proves the response came from the correct GPU and nowhere else.
 - **The Sentry simultaneously measures the round-trip time of the challenge and response, and the validity of the response packet,** verifying both the GPU's identity and the round-trip time from the Sentry.
 - **Since nothing travels faster than light, the round-trip time sets an upper bound on the distance between the Sentry and the GPU.**
+
+### The Code in this Repository ###
 
 The code in this repository is a proof-of-principle demonstration that confirms the identity and measures the round trip timing from a modern NVIDIA GPU, running standard firmware in confidential-computing mode. For these tests, the Sentry's role is emulated by a CPU on the same network fabric in a cloud GPU rental facility.  The repository includes everything needed to reproduce the experiments: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
@@ -35,13 +37,14 @@ sequenceDiagram
     participant S as Sentry (verifier)
     participant H as Host (untrusted)
     participant G as GPU (confidential mode)
-    Note over S,G: Once, at start-up: the Sentry runs the GPU's SPDM session through the host<br/>and gives the host every key but one channel's host-to-GPU key
-    H->>S: ready: round k is queued, seal for this IV
-    S->>H: nonce sealed with the withheld key (clock starts)
-    H->>G: doorbell
-    G->>G: copy engine decrypts the nonce, encrypts the answer
-    G->>H: sealed answer
-    H->>S: answer (clock stops when it opens to the nonce)
+    Note over S,G: Once, at start-up: the Sentry runs the GPU's SPDM session to establish a shared secret key.<br/>The GPU uses the key to initialize its AES logic so that it can decrypt incoming challenges.<br/>(Other keys from the SPDM keys needed by the driver are returned to the Host).
+    Note over S: Sentry generates random nonce,<br/>sealed with secret key
+    S->>H: sealed nonce transmitted via network<br/>(timer starts)
+    H->>G: Host sees incoming nonce<br/>and rings GPU's doorbell
+    G->>G: copy engine decrypts the challenge nonce,<br/>encrypts the response using return key
+    G->>H: Host sees sealed response from GPU
+    H->>S: Host sends response over network to Sentry
+    Note over S: Sentry records arrival time,<br/>verifies signed response
 ```
 
 ## Results so far
@@ -56,7 +59,6 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 | The GPU in CC, Sentry on the same machine (UDP) | **4.84 µs** | 100,000 |
 | Two ordinary VMs, network and cards alone, GPU simulated | 10.0 µs | 395,000 |
 | The real GPU from another machine, over RDMA | **16.8 µs** (5% of rounds under 17.9) | 150,000 |
-| The same, over UDP through the kernel | 31.8 µs | 40,000 |
 
 16.8 µs bounds the GPU to about 2.5 km, or about 2.15 km after subtracting the GPU's own proven 2.56 µs.  
 Most of the rest is the rental cloud's network: about 11 µs of wire and switches between the machines, measured by the cards' own time stamps.  
