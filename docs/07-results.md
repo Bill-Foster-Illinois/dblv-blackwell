@@ -31,7 +31,7 @@ Everything measured so far, in one place. All on Verda's cloud, December 11 and 
 
 ## The distance bound
 
-A round trip of *t* µs bounds the distance to about 150 × *t* metres: light in fiber covers about 200 m a µs, there and back.
+A round trip of *t* µs bounds the distance to about 150 × *t* metres: nothing travels faster than light in a vacuum, about 300 m a µs, and the signal goes there and back. Light in fiber covers only about 200 m a µs, but a cheater could relay by radio, so the bound uses the vacuum speed.
 
 | From | Round trip | Bound | Bound less the GPU's floor (2.56 µs) |
 |---|---|---|---|

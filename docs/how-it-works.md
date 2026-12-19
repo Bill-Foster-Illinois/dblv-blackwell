@@ -4,7 +4,7 @@ A short tour of the ideas, for readers new to confidential computing or to timin
 
 ## The goal: a round trip that only the GPU can complete
 
-The Sentry, a small trusted machine, wants an upper bound on how far away a GPU is. It sends a fresh random secret, the nonce, and times how long the GPU takes to send it back. Light in fiber covers about 200 metres a microsecond, so each microsecond of round trip allows at most about 150 metres of distance (there and back).
+The Sentry, a small trusted machine, wants an upper bound on how far away a GPU is. It sends a fresh random secret, the nonce, and times how long the GPU takes to send it back. Nothing travels faster than light in a vacuum, about 300 metres a microsecond, and the signal goes there and back, so each microsecond of round trip allows at most about 150 metres of distance. Light in fiber is slower, about 200 metres a microsecond, so over fiber the GPU must be nearer still; the bound uses the vacuum speed because a cheater could relay by radio.
 
 The bound means something only if nothing nearer than the GPU can answer for it. The machine around the GPU, the host, is not trusted. So the answer must need something only the GPU has.
 
