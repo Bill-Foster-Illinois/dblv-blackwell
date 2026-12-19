@@ -6,28 +6,28 @@
 ___How can we tell if a GPU has been smuggled or stolen?___  
 ___How far away is it from where its Export License says it is supposed to be?___
 
-Under my ___Chip Security Act___, GPU's and other advanced AI chips are required to have circuitry to uniquely identify themselves,  
+Under my ___Chip Security Act___, GPUs and other advanced AI chips are required to have circuitry to uniquely identify themselves,  
 __and to verify their location.__
-How can this work in practice, even for a data center with tens of thousands of GPU's?
+How can this work in practice, even for a data center with tens of thousands of GPUs?
 
 This research project answers the key question:  
 ___How rapidly can a modern NVIDIA GPU securely respond to a "roll call" from a trusted electronics "Sentry" at a known location?___  
 
-Since nothing travels faster than the speed of light, the response time give us an upper bound on the distance:  
+Since nothing travels faster than the speed of light, the response time gives us an upper bound on the distance:  
 For example, if the response time is under 10 microseconds, we know the GPU is within about a mile of the Sentry.
 
 ![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data centre's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
 ___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multiple satellites determine location of a ground-based "Sentry" (iPhone or military downlink) that connects via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified within 15 cm via iPhone's Ultra-Wide-Band (UWB) RF interface. The FPGA dongle links via 100 GbE optical fiber to the datacenter network spine to perform Delay-Based Location Verification (DBLV) by measuring the timing of challenge and response packets that verify both the identity and location of an individual Blackwell GPU._
 
-This code in this repository is a proof-of-principle demonstration that simultaneously measures the identity and round trip timing with a modern NVIDIA GPU, running its own stock firmware in confidential-computing mode, with the Sentry being emulated by a CPU on the same network fabric.  It includes everything needed to reproduce the experiments on a cloud rental GPU: the code, step-by-step guides, the measurements, and the lessons learned along the way.
+The code in this repository is a proof-of-principle demonstration that simultaneously measures the identity and round trip timing with a modern NVIDIA GPU, running its own stock firmware in confidential-computing mode, with the Sentry being emulated by a CPU on the same network fabric.  It includes everything needed to reproduce the experiments on a cloud rental GPU: the code, step-by-step guides, the measurements, and the lessons learned along the way.
 
 **The location can't be faked by the operator of a smuggled GPU, because:**
 
-- **The Sentry securely confirms the GPU's identity,** through SPDM attestation and session key exchange. The secret session key exists only in the Sentry and the private memory of the GPU's security coprocessor (GSP).**
+- **The Sentry securely confirms the GPU's identity,** through SPDM attestation and session key exchange. The secret session key exists only in the Sentry and the private memory of the GPU's security coprocessor (GSP).
 - **The Sentry seals and tags a new random challenge secret ("nonce") for each timing measurement with that secret key.**
 - **Any eavesdropper, including the host CPU, can't read it and can't seal a counterfeit one the GPU would accept.**
-- **Only the GPU can open and decrypt the challenge nonce, then re-encrypt and tag the response** using its copy of the secret key.**
-- **The Sentry measures the round-trip time of the challenge and the validity of the return packet, simultaneously verifying both the GPU and identity and the Round-Trip time from the Sentry.**
+- **Only the GPU can open and decrypt the challenge nonce, then re-encrypt and tag the response** using its copy of the secret key.
+- **The Sentry measures the round-trip time of the challenge and the validity of the return packet, simultaneously verifying both the GPU's identity and the round-trip time from the Sentry.**
 
 ```mermaid
 sequenceDiagram
