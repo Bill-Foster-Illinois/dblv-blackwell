@@ -44,7 +44,7 @@ sequenceDiagram
     G->>G: copy engine decrypts the challenge nonce,<br/>encrypts the response using return key
     G->>H: Host sees sealed response from GPU
     H->>S: Host sends response over network to Sentry
-    Note over S: Sentry records arrival time,<br/>verifies signed response
+    Note over S: Sentry records arrival time,<br/>verifies sealed response
 ```
 
 ## Results so far
