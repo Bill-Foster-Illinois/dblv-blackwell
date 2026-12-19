@@ -50,9 +50,9 @@ Measured on [Verda](https://verda.com)'s cloud, December 2026: an RTX PRO 6000 B
 |---|---|---|
 | The GPU alone: doorbell to sealed answer | **2.27–2.56 µs** | over a million |
 | The GPU with the host's key withheld, Sentry on the same machine (UDP) | **4.84 µs** | 100,000 |
+| Two ordinary VMs, network and cards alone, GPU simulated | 10.0 µs | 395,000 |
 | The real GPU from another machine, over RDMA | **16.8 µs** (5% of rounds under 17.9) | 150,000 |
 | The same, over UDP through the kernel | 31.8 µs | 40,000 |
-| Two ordinary VMs, network and cards alone, GPU simulated | 10.0 µs | 395,000 |
 
 16.8 µs bounds the GPU to about 2.5 km, or about 2.15 km after subtracting the GPU's own proven 2.56 µs. Most of the rest is the cloud's network: about 11 µs of wire and switches. On a dedicated link or in one rack, a round of about 5–7 µs looks reachable. See [the results](docs/07-results.md) and [the network design note](docs/network-design.md).
 
