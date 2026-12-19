@@ -1,15 +1,15 @@
-# Reaching 10 microseconds: the Sentry on the data centre's network
+# Reaching 10 microseconds: the Sentry on the data center's network
 
 A design note for delay-based location verification (DBLV) on NVIDIA Blackwell GPUs, after the tests of December 11 and 12, 2026. It sets out what a round trip under 10 microseconds needs, what has been measured, what has not, and a design for the network path.
 
 ## The target
 
-The Sentry is a trusted CPU, linked to the data centre's network spine by about 50 m of 100 Gbit/s Ethernet fiber. The goal is a round trip under 10 microseconds: from the Sentry sending a sealed nonce to its receiving the GPU's sealed answer.
+The Sentry is a trusted CPU, linked to the data center's network spine by about 50 m of 100 Gbit/s Ethernet fiber. The goal is a round trip under 10 microseconds: from the Sentry sending a sealed nonce to its receiving the GPU's sealed answer.
 
 | Round trip | Distance bound | |
 |---|---|---|
 | 10 µs | 1.5 km | Light in vacuum covers 150 m of distance for each microsecond of round trip. An attacker could relay faster than fiber, so the bound uses vacuum. |
-| 7.73 µs | 1.16 km | The same, if the GPU's own 2.27 µs is accepted as a floor no attacker can shorten. |
+| 10 µs, less the GPU's 2.27 | 1.16 km | The same, if the GPU's own 2.27 µs is accepted as a floor no attacker can shorten. |
 
 A GPU moved to another building, or another site, then fails. A GPU moved within the same hall does not.
 
@@ -20,10 +20,10 @@ On Verda, an RTX PRO 6000 Blackwell (GB202) in a confidential VM, driver 595.112
 | Part | Fastest | Median | Measured how |
 |---|---|---|---|
 | The GPU: doorbell to the sealed answer in host memory | 2.27–2.56 µs | 3.32–3.57 µs | Seven sessions; the low end on one VM |
-| The host: the nonce handed to the test, the doorbell, the answer handed out | 0.29 µs | 0.52 µs | Stage 2 of live rounds; the sum of the three parts' fastest, and of their medians |
-| The kernel's UDP loopback and socket calls, both ends busy-polling | 1.69 µs | 1.91 µs | Stage 2; no network card in the path |
-| The same, with blocking sockets | 7.71 µs | 7.92 µs | Stage 2 |
-| **Round trip by the Sentry's clock, Sentry on the same VM** | **4.84 µs** | **6.02 µs** | Stage 2, 100,000 rounds, key withheld from the host |
+| The host: the nonce handed to the test, the doorbell, the answer handed out | 0.29 µs | 0.52 µs | Live rounds, the Sentry on the GPU's VM; the sum of the three parts' fastest, and of their medians |
+| The kernel's UDP loopback and socket calls, both ends busy-polling | 1.69 µs | 1.91 µs | The same live rounds; no network card in the path |
+| The same, with blocking sockets | 7.71 µs | 7.92 µs | The same live rounds |
+| **Round trip by the Sentry's clock, Sentry on the same VM** | **4.84 µs** | **6.02 µs** | Live rounds, 100,000, key withheld from the host |
 
 **Across a network, December 12.** Two CPU-only VMs on Verda, each with an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s, the GPU simulated ([`semaphore-gate/README.md`](../semaphore-gate/README.md), "Between two machines"):
 
@@ -44,7 +44,8 @@ On Verda, an RTX PRO 6000 Blackwell (GB202) in a confidential VM, driver 595.112
 
 | Part | Fastest | 5% | Measured how |
 |---|---|---|---|
-| **Round trip by the Sentry's clock, RDMA pull, two warm-up reads** | **16.88 µs** | **17.90 µs** | 10,000 rounds, 100 µs apart |
+| **Round trip by the Sentry's clock, RDMA pull, two warm-up reads** | 16.88 µs | **17.90 µs** | 10,000 rounds, 100 µs apart |
+| The same, from the other CPU VM | **16.77 µs** | 18.23 µs | 10,000 rounds, 100 µs apart |
 | The same, rounds back to back | 16.92 µs | 18.50 µs | 20,000 rounds |
 | Over UDP, port stamps on both cards | 33.20 µs | 37.13 µs | 20,000 rounds |
 | The wire alone, to the GPU VM | 11.30 µs | 14.32 µs | Port stamps: the Sentry's port less the host's |
@@ -76,8 +77,8 @@ The GPU runs in confidential-computing mode, inside a confidential VM. That is w
 
 - **A network card cannot write the guest's encrypted memory.** In AMD SEV-SNP and Intel TDX guests, devices reach only pages the guest has shared, unencrypted. Ordinary network drivers copy through bounce buffers there, which costs time on every frame.
 - **Verda's VMs have a real card, not a virtual one.** Each has an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s passed through, so the hypervisor is not in the data path. (An earlier version of this note guessed otherwise.)
-- **A card cannot write the RDMA library's queues there either.** The completion queue lives in the program's private memory, so the card's reports of finished work never arrive. Ubuntu's kernel cannot put those queues in shared pages. So the host in a confidential VM must send nothing: in pull mode the Sentry reads the ready and the answer from the shared mailbox by RDMA reads, and the host's card answers them by itself. That works (200,000 rounds on December 12, at the same speed as the usual writes), and it takes the host's network thread out of the path. It may be the better design anyway.
-- **So the measurement needs a network card in the guest's own hands:** a card, or an SR-IOV function of one, passed through to the confidential VM, with its buffers in shared pages. Or a bare-metal host with the GPU in confidential mode, if the platform allows it. Which of these a given data centre supports is a question for its operator.
+- **A card cannot write the RDMA library's queues there either.** The completion queue lives in the program's private memory, so the card's reports of finished work never arrive. Ubuntu's kernel cannot put those queues in shared pages. So the host in a confidential VM must send nothing: in pull mode the Sentry reads the ready and the answer from the shared mailbox by RDMA reads, and the host's card answers them by itself. That works: about 150,000 rounds with the real GPU on December 12, and between the CPU VMs as fast as the usual writes. It takes the host's network thread out of the path. It may be the better design anyway.
+- **So the measurement needs a network card in the guest's own hands:** a card, or an SR-IOV function of one, passed through to the confidential VM, with its buffers in shared pages. Or a bare-metal host with the GPU in confidential mode, if the platform allows it. Which of these a given data center supports is a question for its operator.
 - **Seen on December 12.** Verda's confidential VM has an SR-IOV function of a ConnectX card passed through, with RoCE. Memory registered the ordinary way does not work: connections are set up, but the card's writes land in the guest's bounce buffers and never reach the program. NVIDIA's `ib_write_lat` hangs the same way. So the mailbox must be in pages the guest has shared, which an ordinary program cannot ask for: it takes a small kernel module that allocates them and hands them to the card, as a dma-buf ([`semaphore-gate/shmem/`](../semaphore-gate/shmem/), run on December 12). Their contents are sealed, so sharing them costs nothing. Later, trusted I/O (AMD SEV-TIO, Intel TDX Connect) would let a card the guest has checked write its private memory.
 
 ## A design for the network path
@@ -109,13 +110,13 @@ The nonce is sealed, so it needs no protection on its way. Nor does the answer. 
 
 1. **A software prototype of the RDMA path, with no special hardware.** Done, December 12: `semaphore-gate`, "Over RDMA". The Sentry writes each nonce into the test's mailbox and the host writes the answer back, over Linux's software RoCE (`rdma_rxe`). With the simulator, and then with the GPU and the withheld key: 102,000 rounds, all checked. Its times, 8.7 µs at the fastest, are the kernel's and mean nothing for a card. It still has the mailbox and the runner's thread of the live rounds, not yet steps 1 to 5 as above.
 2. **The mailbox in shared pages, over the VM's ConnectX card.** A kernel module that allocates the mailbox in pages the guest shares, and a dma-buf for the card to register. Verda's VM then gives a first time for a real card's RDMA into a confidential VM, looped back through the card. Built and run December 12 ([`semaphore-gate/shmem/`](../semaphore-gate/shmem/), and "Shared pages" in [`semaphore-gate/README.md`](../semaphore-gate/README.md)): the card writes the shared mailbox, but cannot write the RDMA library's queues, so the host sends nothing and the Sentry pulls.
-3. **Stage 3 on Verda: the Sentry on a second VM.** Done without a GPU on December 12: two CPU VMs, see "What has been measured". With the GPU's VM, the round end to end, December 12: 16.9 µs at the fastest over RDMA, the Sentry pulling, 33.2 over UDP; see "What has been measured". Still to do: the SPDM session over a real network, and the GPU's 3-to-5-second wait at start-up. Verda's network adds 7–11 µs, so its times are an upper bound.
+3. **The Sentry on a second VM, on Verda** (the guide's stages 2 and 4). Done without a GPU on December 12: two CPU VMs, see "What has been measured". With the GPU's VM, the round end to end, December 12: 16.77 µs at the fastest over RDMA, the Sentry pulling, 31.79 over UDP; see "What has been measured". Still to do: the SPDM session over a real network, and the GPU's 3-to-5-second wait at start-up. Verda's network adds 7–11 µs, so its times are an upper bound.
 4. **The real budget on bare metal.** One GPU node and one CPU node, 100 Gbit/s cards with RDMA, one switch layer, then two, and a spool of fiber of known length. Measure each part of the table above. Use the cards' hardware timestamps, where the fabric provides them, to split the network's share from the hosts'.
 
 ## Open questions
 
-- Can a network card be passed through to a confidential VM on the test system, and can it register shared pages for RDMA there? On Verda the first is yes; the second is untried.
+- Can a network card be passed through to a confidential VM, and can it register shared pages for RDMA there? On Verda, yes to both (December 12). Still open: a way to put the RDMA library's own queues in shared pages, so that a host in a confidential VM can send.
 - What do the spine and leaf switches add, per pass, at 100 Gbit/s?
 - Does a confidential VM add to the GPU's own time, against bare metal? All measurements so far are in one.
-- Is the 0.25 µs between VMs on December 12 a property of the machine? It has been seen once.
+- On one GPU VM the GPU's floor was about 0.25 µs lower than on the others: 2.27 µs against 2.54–2.57. Is that a property of the machine? It has been seen once.
 - On Verda about 1.3 µs of the idle cost is each card, and about 4 µs the network. Which part of the network, and does a 50 m link to the spine do the same?

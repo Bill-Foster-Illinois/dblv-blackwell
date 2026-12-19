@@ -22,7 +22,7 @@ How we rented the machines, on [Verda](https://verda.com) (formerly DataCrunch, 
 
 1. **Make an account** at the console, and confirm your e-mail address.
 2. **Add funds.** Verda takes payment in advance. $25 covers this whole guide.
-3. **Add your SSH key:** Keys, SSH Keys, Create. Paste the public half of a key you made for these tests (`ssh-keygen -t ed25519 -f ~/.ssh/dblv`). Choose it each time you start a VM: a key added later doesn't reach a running VM.
+3. **Add your SSH key:** Keys, SSH Keys, Create. Paste the public half of a key you made for these tests (`ssh-keygen -t ed25519 -f ~/.ssh/dblv`), and set `SSH_KEY="$HOME/.ssh/dblv"` in `scripts/config.sh`. Choose it each time you start a VM: a key added later doesn't reach a running VM.
 
 ## Start a VM
 

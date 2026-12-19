@@ -2,7 +2,7 @@
 
 Before paying for a GPU, measure what the network adds. Two of the cheapest CPU VMs, on the same private network, each with an RDMA-capable card, stand in for the Sentry's machine and the GPU's host. The GPU is simulated: `sim_live` answers each nonce in place, in about 1–2 µs.
 
-**Cost:** about $0.06 an hour for each VM; one to two hours in all. **Records:** the figures below are from Verda, December 12, 2026 (FIN-03; 4 vCPUs of an AMD EPYC Turin at 4.0–4.2 GHz; an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s). These VMs are not confidential, so RDMA into ordinary memory works there.
+**Cost:** about $0.06 an hour for each VM; one to two hours in all. **Records:** the figures below are from Verda, December 12, 2026 (FIN-03; 4 vCPUs of an AMD EPYC Turin at 4.0–4.2 GHz; an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s). These VMs are not confidential, so RDMA into ordinary memory works there. The records of these runs were deleted with the VMs, so the figures below come from the runs' summaries. Only later pull runs between the same VMs survive, in the [release archive](https://github.com/Bill-Foster-Illinois/dblv-blackwell/releases/tag/v1.0) (`2026-12-12-f/cpu-pull/`).
 
 ## 2.1 Rent and set up the VMs
 
@@ -10,7 +10,7 @@ Before paying for a GPU, measure what the network adds. Two of the cheapest CPU 
 2. On each, install the RDMA driver and tools:
 
    ```bash
-   ssh root@VM 'bash -s' < scripts/cpu-vms/setup-vm.sh
+   ssh -i ~/.ssh/dblv root@VM 'bash -s' < scripts/cpu-vms/setup-vm.sh
    ```
 
    It should list an RDMA device on the main interface (for example `rocep4s0`, `netdev eth0`), and hardware transmit and receive stamps.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 0.2: apply the relay and the gate test to NVIDIA's open driver, and
+# Stage 0.3: apply the relay and the gate test to NVIDIA's open driver, and
 # compile the whole driver, for each release, on a machine with no GPU.
 # Nothing is loaded. The driver source is fetched into $SENTRY_BUILD_DIR.
 #

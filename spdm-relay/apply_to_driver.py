@@ -5,7 +5,7 @@ Usage:
     python3 apply_to_driver.py /path/to/open-gpu-kernel-modules
     python3 apply_to_driver.py /path/to/open-gpu-kernel-modules --check
 
-The script copies eight files into the tree and adds a few lines to five of
+The script copies eight files into the tree and adds a few lines to six of
 the driver's own files. It does not use a diff, so it tolerates small
 differences between driver releases. It stops without writing anything if an
 anchor line is missing, or if the tree no longer does what the relay relies

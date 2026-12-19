@@ -1,6 +1,6 @@
 # Results
 
-Everything measured so far, in one place. All on Verda's cloud, December 11 and 12, 2026: an RTX PRO 6000 Blackwell Server Edition (GB202) in confidential-computing mode, in an AMD SEV-SNP VM, NVIDIA driver 595.112.07, clocks locked unless noted; CPU VMs with 4 vCPUs of an AMD EPYC Turin. Every network card was an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s. Every round's answer was checked by the Sentry.
+Everything measured so far, in one place. All on Verda's cloud, December 11 and 12, 2026: an RTX PRO 6000 Blackwell Server Edition (GB202) in confidential-computing mode, in an AMD SEV-SNP VM, NVIDIA driver 595.112.07, clocks locked unless noted; CPU VMs with 4 vCPUs of an AMD EPYC Turin. Every network card was an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s. Every answer was cryptographically verified: by the Sentry with its own key, or, for the GPU-alone runs, by the test.
 
 ## Round trips
 
@@ -10,11 +10,13 @@ Everything measured so far, in one place. All on Verda's cloud, December 11 and 
 | The same at idle clocks | 7.00 µs | 7.18 | | |
 | The GPU with the key withheld, the Sentry on the same VM, UDP | **4.84 µs** | 5.15 | 6.02 | 122,000 |
 | The same, over software RDMA (the kernel's, not a card's) | 8.69 µs | 8.97 | 9.85 | 102,000 |
-| Simulated GPU, two CPU VMs, RDMA | 11.73–11.89 µs | 12.11–12.40 | | 395,000 |
+| Simulated GPU, two CPU VMs, RDMA | 11.39–11.89 µs | 12.11–12.40 | | 395,000 |
 | — of which the network and both cards | 10.0 µs | | | |
-| Simulated GPU, two CPU VMs, UDP | 20.0 µs | 23.0 | 28.1 | |
-| **The real GPU, the Sentry on another machine, RDMA pull** | **16.82–16.92 µs** | 17.90–18.55 | 21.5–24.0 | 150,000 |
+| — the same over UDP: the network and both machines' handling | 20.0 µs | 23.0 | 28.1 | |
+| **The real GPU, the Sentry on another machine, RDMA pull** | **16.77–16.92 µs** | 17.90–18.55 | 21.5–24.0 | 150,000 |
 | The real GPU, the Sentry on another machine, UDP | 31.79–33.20 µs | 35.8–37.7 | 39.0–40.7 | 40,000 |
+
+The simulated GPU's fastest round, 11.39 µs, is from the gap scan, with 10 µs between rounds; with no gap the scan gave 11.58. The runs that compared writes with pull gave 11.89 and 11.73.
 
 ## Parts
 
@@ -35,7 +37,7 @@ A round trip of *t* µs bounds the distance to about 150 × *t* metres: nothing 
 
 | From | Round trip | Bound | Bound less the GPU's floor (2.27 µs) |
 |---|---|---|---|
-| The real GPU, from another machine, today | 16.82 µs | 2.5 km | 2.2 km |
+| The real GPU, from another machine, today | 16.77 µs | 2.5 km | 2.2 km |
 | The same with the cloud's placement as good as between the CPU VMs | about 13 µs (estimate) | about 2.0 km | about 1.6 km |
 | A dedicated link or one rack, bare metal (estimate) | about 5–7 µs | about 0.75–1.0 km | about 0.4–0.7 km |
 
@@ -57,4 +59,4 @@ Only delays on the Sentry's side may be subtracted, and on the host's side only 
 - That a host can't simply load NVIDIA's stock driver and run the session itself. Stopping that needs a change outside this repository, for example in the GPU's firmware.
 - A clean, subtractable measure of the Sentry's own share over RDMA.
 
-The raw records (CSV files from each run, logs) are attached to the repository's [first release](https://github.com/Bill-Foster-Illinois/dblv-blackwell/releases/tag/v1.0): one archive of about 20 MB, about 98 MB unpacked.
+The raw records are attached to the repository's [first release](https://github.com/Bill-Foster-Illinois/dblv-blackwell/releases/tag/v1.0): one archive of about 20 MB, about 98 MB unpacked. It holds the CSV files and logs of each GPU session, and of the pull runs between the CPU VMs (`2026-12-12-f/cpu-pull/`). The other stage 2 records were deleted with the CPU VMs, so their figures come from the runs' summaries. Left out on purpose: SPDM captures, which hold a real GPU's certificates, the Sentry's session logs, kernel logs and key files.

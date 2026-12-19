@@ -4,6 +4,10 @@ One confidential GPU VM, three sessions. Each session needs a fresh start of the
 
 **Cost:** about $3.30 an hour; two to three hours with the restarts, about $10. **Records:** the figures below are from Verda, December 11 and 12, 2026: an RTX PRO 6000 Blackwell Server Edition (GB202) in an AMD SEV-SNP VM, NVIDIA driver 595.112.07, Ubuntu 24.04.
 
+**Ours** comes from separate sessions on December 11 and 12, not from one run of these scripts. In the [release archive](https://github.com/Bill-Foster-Illinois/dblv-blackwell/releases/tag/v1.0): 3.3 in `2026-12-11-d`, 3.4 in `2026-12-12-a`, 3.5 in `2026-12-12-b`, 3.6 and 3.7 in `2026-12-12-c`, 3.8 in `2026-12-12-d`, and stage 4 in `2026-12-12-f`. The capture of 3.2 is left out, as it holds the GPU's certificates. So, with the clocks locked, the GPU's floor was 2.27 µs in one session, and 2.54–2.57 µs in the others.
+
+The session scripts are cleaned-up versions of the ones we ran. They were checked for syntax, but not rerun on rented machines.
+
 ```mermaid
 flowchart LR
     P[3.1 Prepare<br/>build, hold driver] -->|restart 1| C[3.2 Capture<br/>certificates check]

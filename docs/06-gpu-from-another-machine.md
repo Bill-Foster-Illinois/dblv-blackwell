@@ -2,7 +2,7 @@
 
 The Sentry moves to a CPU VM, and times the real GPU across the cloud's network. This runs in the same GPU session as restart 3 of [stage 3](05-gpu-session.md): the host still lacks channel 8's host-to-GPU key.
 
-**Needs:** the GPU VM after `session3-withheld-key.sh`, and a CPU VM from [stage 2](04-network-two-cpu-vms.md), on the same private network. **Records:** Verda, December 12, 2026, FIN-03.
+**Needs:** the GPU VM after `session3-withheld-key.sh`, and a CPU VM from [stage 2](04-network-two-cpu-vms.md), on the same private network. **Records:** Verda, December 12, 2026, FIN-03; folder `2026-12-12-f` of the [release archive](https://github.com/Bill-Foster-Illinois/dblv-blackwell/releases/tag/v1.0). This was a GPU session of its own, not the one whose figures stage 3 gives: here the GPU's own floor was 2.55–2.57 µs.
 
 ## Why RDMA needs two extra pieces here
 
@@ -19,11 +19,11 @@ Fill in `scripts/config.sh`: `HOST_VM` and `HOST_PRIVATE` are now the GPU VM; `S
 scripts/run-remote-rounds.sh
 ```
 
-It copies the session's test-only key to the Sentry's VM, starts a runner on the GPU VM for each test (`scripts/gpu/serve-remote.sh`), runs the Sentry, and copies the records back. UDP runs first: a round whose nonce never arrives stops the GPU's channel in strict mode, and the GPU then needs a restart.
+The script was checked for syntax, but not rerun on rented machines. It copies the session's test-only key to the Sentry's VM, starts a runner on the GPU VM for each test (`scripts/gpu/serve-remote.sh`), runs the Sentry, and copies the records back. UDP runs first: a round whose nonce never arrives stops the GPU's channel in strict mode, and the GPU then needs a restart.
 
 ## What we measured
 
-210,400 rounds across both CPU VMs, every answer checked, nothing flagged, no fault. Round trips by the Sentry's clock:
+210,400 rounds from the two CPU VMs, every answer checked, nothing flagged, no fault. The table shows a selection, with one run on the GPU's own VM for comparison. Round trips by the Sentry's clock:
 
 | Run | Rounds | Fastest | 5% | Median |
 |---|---|---|---|---|
@@ -33,6 +33,7 @@ It copies the session's test-only key to the Sentry's VM, starts a runner on the
 | RDMA pull, 100 µs gap | 10,000 | 23.23 µs | 27.11 | 29.60 |
 | **RDMA pull, 100 µs gap, 2 warm-up reads** | 10,000 | **16.88 µs** | **17.90** | 21.49 |
 | RDMA pull from the other CPU VM | 20,000 | 16.82 µs | 18.30 | 23.62 |
+| **RDMA pull from the other CPU VM, 100 µs gap, 2 warm-up reads** | 10,000 | **16.77 µs** | 18.23 | 22.10 |
 
 | Part | Fastest |
 |---|---|
@@ -45,11 +46,11 @@ It copies the session's test-only key to the Sentry's VM, starts a runner on the
 - **The real GPU answers a Sentry on another machine, with a key withheld from its host.** Over RDMA it took half as long as over UDP.
 - **The network is most of it.** 16.9 µs less the GPU's 2.6 leaves about 14.3 µs for the cards, the wire and the polling. The GPU VM sat farther from the CPU VMs than they sat from each other: 11.3 µs of wire, against 7.3. Both CPU VMs were the same distance from it.
 - **Warm-up reads hold the 5% point after a gap:** 17.9 µs, against 27.1 without.
-- **The distance bound:** 16.88 µs is about 2.5 km at 150 m/µs; less the GPU's proven 2.27 µs floor, about 2.2 km.
+- **The distance bound:** 16.77 µs, the fastest round, is about 2.5 km at 150 m/µs; less the GPU's proven 2.27 µs floor, about 2.2 km.
 
 ## Tried, and no help
 
-- **More reads in flight.** A second connection (`--pull-connections 2`) raised the reads from 23 a round to 40, with no change: the fastest round is one where a read arrives just as the answer is ready.
+- **More reads in flight.** A second connection (`--pull-connections 2`) raised the reads from about 24 a round to 41, with no change: the fastest round is one where a read arrives just as the answer is ready.
 - **The Sentry card's own stamps** (`--pull-stamps`) put the Sentry's inbound share at about 0.5 µs. But mapping the card's clock onto the CPU's takes a reading of 1.4 µs in these VMs, so each value is uncertain by ±0.7 µs: too loose to subtract from a distance bound.
 - **A Sentry in a confidential VM, over a real card.** Its own completion queue fails as the host's did. The Sentry need not run in one.
 

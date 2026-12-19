@@ -40,7 +40,7 @@ sequenceDiagram
     G->>G: copy engine decrypts the sealed nonce,<br/>re-encrypts the response using return key
     G->>H: Host sees sealed response from GPU
     H->>S: Host sends response over network to Sentry
-    Note over S: Sentry records arrival time,<br/>verifies sealed response,<br/>confirming GPU location and ID
+    Note over S: Sentry records arrival time,<br/>verifies sealed response,<br/>confirming GPU ID and maximum distance
 ```
 
 ### The Code in this Repository
@@ -57,7 +57,7 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 |---|---|---|
 | The GPU's AES in CC: doorbell to sealed response | **2.27 µs** | over a million |
 | The GPU in CC, Sentry on the same machine (UDP) | **4.84 µs** | 100,000 |
-| Two ordinary VMs over RDMA, GPU simulated | 11.7 µs | 395,000 |
+| Two ordinary VMs over RDMA, GPU simulated | 11.4 µs | 395,000 |
 | The real GPU from another machine, over RDMA | **16.8 µs** | 150,000 |
 
 16.8 µs bounds the GPU to about 2.5 km, or about 2.2 km after subtracting the GPU's own proven 2.27 µs.  
@@ -100,6 +100,7 @@ This is a research prototype, tested on one kind of GPU (GB202) on one cloud.
 
 - **Running SPDM on the Sentry, then giving the host's modified driver every key except the secret key, is a kluge to test the idea.** Nothing yet stops a host from running the session itself with NVIDIA's stock driver. Closing that would take a firmware update, ideally one that answers nonce challenges directly.
 - **The inferred distance bound subtracts only what is proven.** Delays on the Sentry's side may come out of the round trip. Delays on the host's side may not, except the GPU's measured floor.  For tests on bare metal NICs and GPUs, this will become more significant.
+- **The session scripts are a cleaned-up record, not rerun as published.** The scripts in [`scripts/`](scripts) were made general from the ones used on the rented machines and checked for syntax, but not rerun on rented machines. Expect to fix a step or two.
 - **Hopper (H100) and B200 have not been run.** The code has paths for them, untested on hardware.  Volunteers welcome!
 
 ## Contributing
