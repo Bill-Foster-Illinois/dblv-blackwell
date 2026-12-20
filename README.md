@@ -34,7 +34,7 @@ sequenceDiagram
     participant H as Host (untrusted)
     participant G as GPU (confidential mode)
     Note over S,G: Once, at start-up: the Sentry runs the GPU's SPDM session to establish a shared secret key.<br/>The GPU uses the key to initialize its AES logic so that it can decrypt incoming challenges.<br/>(Other keys from the SPDM that are needed by the driver are returned to the Host).
-    Note over S: Sentry generates random nonce,<br/>sealed with secret key
+    Note over S: Sentry generates random nonce,<br/>encrypts with secret key,<br/>records time, and transmits
     S->>H: sealed nonce transmitted via network<br/>(timer starts)
     H->>G: Host sees incoming sealed nonce<br/>and rings GPU's doorbell
     Note over G: GPU's copy engine uses AES logic and<br/>secret key to decrypt the sealed nonce
