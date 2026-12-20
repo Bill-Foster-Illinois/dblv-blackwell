@@ -42,7 +42,7 @@ sequenceDiagram
     Note over G: GPU re-encrypts the nonce with return key<br/>and copy engine sends response to host
     G->>H: Host sees sealed response from GPU
     H->>S: Host sends response over network to Sentry
-    Note over S: Sentry records arrival time,<br/>verifies sealed response,<br/>confirming GPU ID and maximum distance
+    Note over S: Sentry records arrival time,<br/>cryptographically verifies sealed response,<br/>simultaneously confirming GPU Identity<br/>and maximum distance to GPU
 ```
 
 ### The Code in this Repository
