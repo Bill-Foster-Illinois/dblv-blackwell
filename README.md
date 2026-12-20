@@ -39,7 +39,7 @@ sequenceDiagram
     H->>G: Host sees incoming sealed nonce<br/>and rings GPU's doorbell
     Note over G: GPU's copy engine uses AES logic and<br/>secret key to decrypt the sealed nonce
     G->>G:decrypted nonce
-    Note over G: GPU re-encrypts the response<br/>using return key and AES logic
+    Note over G: GPU re-encrypts the nonce with return key<br/>and sends response to host
     G->>H: Host sees sealed response from GPU
     H->>S: Host sends response over network to Sentry
     Note over S: Sentry records arrival time,<br/>verifies sealed response,<br/>confirming GPU ID and maximum distance
