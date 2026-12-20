@@ -35,14 +35,14 @@ sequenceDiagram
     participant G as GPU (confidential mode)
     Note over S,G: Once, at start-up: the Sentry runs the GPU's SPDM session to establish a shared secret key.<br/>The GPU uses the key to initialize its AES logic so that it can decrypt incoming challenges.<br/>(Other keys from the SPDM that are needed by the driver are returned to the Host).
     Note over S: Sentry generates random nonce,<br/>encrypts with secret key,<br/>records time, and transmits
-    S->>H: sealed nonce transmitted via network
+    S->>H: encrypted nonce transmitted via network
     H->>G: Host sees incoming encrypted nonce<br/>and rings GPU's doorbell
     Note over G: GPU's copy engine uses AES logic and<br/>secret key to decrypt the sealed nonce
     G->>G:decrypted nonce
     Note over G: GPU re-encrypts the nonce with return key<br/>and copy engine sends response to host
-    G->>H: Host sees sealed response from GPU
+    G->>H: Host sees response from GPU
     H->>S: Host sends response over network to Sentry
-    Note over S: Sentry records arrival time and<br/>cryptographically verifies sealed response,<br/>simultaneously confirming GPU Identity<br/>and maximum distance from GPU
+    Note over S: Sentry records arrival time and<br/>cryptographically verifies response,<br/>simultaneously confirming GPU Identity<br/>and maximum distance from GPU
 ```
 
 ### The Code in this Repository
