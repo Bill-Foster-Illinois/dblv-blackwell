@@ -37,12 +37,12 @@ sequenceDiagram
     Note over S: Sentry generates random nonce,<br/>encrypts with secret key,<br/>records time, and transmits
     S->>H: encrypted nonce transmitted via network
     H->>G: Host sees incoming encrypted nonce<br/>and rings GPU's doorbell
-    Note over G: GPU's copy engine uses AES logic and<br/>secret key to decrypt the sealed nonce
-    G->>G:decrypted nonce
-    Note over G: GPU re-encrypts the nonce with return key<br/>and copy engine sends response to host
+    Note over G: GPU's copy engine uses AES logic and<br/>secret key to decrypt the encrypted nonce
+    G->>G: decrypted nonce
+    Note over G: Copy engine re-encrypts the nonce with return key<br/>and writes the response to host memory
     G->>H: Host sees response from GPU
     H->>S: Host sends response over network to Sentry
-    Note over S: Sentry records arrival time and<br/>cryptographically verifies response,<br/>simultaneously confirming GPU Identity<br/>and maximum distance from GPU
+    Note over S: Sentry records arrival time and<br/>cryptographically verifies response,<br/>simultaneously confirming GPU identity<br/>and maximum distance to the GPU
 ```
 
 ### The Code in this Repository
