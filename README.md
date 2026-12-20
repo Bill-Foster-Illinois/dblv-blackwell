@@ -101,7 +101,7 @@ NVIDIA's driver is not included. The build scripts download [open-gpu-kernel-mod
 This is a research prototype, tested on one kind of GPU (GB202) on one cloud.
 
 - **Running SPDM on the Sentry, then giving the host's modified driver every key except the secret key, is a kluge to test the idea.** Nothing yet stops a host from running the session itself with NVIDIA's stock driver. Closing that would take a firmware update, ideally one that answers nonce challenges directly.
-- **The inferred distance bound subtracts only what is proven.** Delays on the Sentry's side may come out of the round trip. Delays on the host's side may not, except the GPU's measured floor.  For tests on bare metal NICs and GPUs, this will become more significant.
+- **The inferred distance bound subtracts only what is proven.** Delays on the Sentry's side may come out of the round trip. Delays on the host's side may not, except the GPU's measured floor.  On bare-metal NICs and GPUs, where the network is faster, those host-side delays will be a larger share of the round trip.
 - **The session scripts are a cleaned-up record, not rerun as published.** The scripts in [`scripts/`](scripts) were made general from the ones used on the rented machines and checked for syntax, but not rerun on rented machines. Expect to fix a step or two.
 - **Hopper (H100) and B200 have not been run.** The code has paths for them, untested on hardware.  Volunteers welcome!
 
