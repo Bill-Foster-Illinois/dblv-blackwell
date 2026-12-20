@@ -16,7 +16,7 @@ Since nothing travels faster than the speed of light, the response time gives us
 For example, if the response time is under 10 microseconds, we know the GPU is within 1.5 km (about 1 mile) of the Sentry.
 
 ![Conceptual architecture: GNSS satellites locate a phone, which verifies its proximity to a secure FPGA dongle over UWB; the dongle connects by 100GbE fiber through the data center's network spine to a ConnectX-8 NIC and a Blackwell GPU](docs/images/dblv-architecture.jpg)
-___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multiple satellites locate a ground-based "Sentry" (iPhone with authenticated GNSS, StarLink Base Station, or military downlink) connected via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified to within 15 cm via iPhone's Ultra-Wide-Band (UWB) RF interface. The FPGA dongle links via 100 GbE optical fiber to the data center network spine to perform Delay-Based Location Verification (DBLV) by measuring the timing of challenge and response packets that verify both the identity and location of an individual Blackwell GPU._
+___Delay-Based Location Verification (DBLV) - Conceptual Architecture:___ _Multiple satellites locate a ground-based "Sentry" (iPhone with authenticated GNSS, Starlink terminal, or military downlink) connected via USB-C to a compact Secure FPGA Dongle, whose physical proximity is verified to within 15 cm via iPhone's Ultra-Wide-Band (UWB) RF interface. The FPGA dongle links via 100 GbE optical fiber to the data center network spine to perform Delay-Based Location Verification (DBLV) by measuring the timing of challenge and response packets that verify both the identity and location of an individual Blackwell GPU._
 
 ### The location can't be faked by the operator of a smuggled GPU, because:
 
@@ -56,7 +56,7 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 | What was timed | Fastest round trip | Rounds |
 |---|---|---|
 | The GPU's AES in CC: doorbell to sealed response | **2.27 µs** | over a million |
-| The GPU in CC, Sentry on the host machine (UDP) | **4.84 µs** | 100,000 |
+| The GPU in CC, Sentry in the host's VM (UDP) | **4.84 µs** | 100,000 |
 | Two ordinary VMs over RDMA, GPU simulated | 11.4 µs | 395,000 |
 | The real GPU from another machine, over RDMA | **16.8 µs** | 150,000 |
 
