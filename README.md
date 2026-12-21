@@ -63,9 +63,9 @@ Every answer was cryptographically verified: by the Sentry with its own key, or,
 | The real GPU from another machine, over RDMA | **16.8 µs** | 150,000 |
 
 16.8 µs bounds the GPU to about 2.5 km, or about 2.2 km after subtracting the GPU's own proven 2.27 µs.  
-The GPU's encryption costs nothing measurable: without CC, the same round with plain copies took 2.70 µs (December 20).  
 Most of the rest is the rental cloud's network: about 11 µs of wire and switches between the machines, measured by the cards' own time stamps.  
 On a faster path, such as a direct connection to the network spine of a data center, a round trip time of about 6.5–10 µs looks reachable.  
+Without CC, the same GPU round with plain copies took 2.70 µs on an ordinary VM (December 20), so the encryption itself costs nothing measurable.  
 See [the results](docs/07-results.md) and [the network design note](docs/network-design.md).
 
 ## How to Reproduce it
