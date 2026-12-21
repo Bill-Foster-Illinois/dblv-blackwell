@@ -1,6 +1,6 @@
 # Results
 
-Everything measured so far, in one place. All on Verda's cloud, December 11 and 12, 2026: an RTX PRO 6000 Blackwell Server Edition (GB202) in confidential-computing mode, in an AMD SEV-SNP VM, NVIDIA driver 595.112.07, clocks locked unless noted; CPU VMs with 4 vCPUs of an AMD EPYC Turin. Every network card was an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s. Every answer was cryptographically verified: by the Sentry with its own key, or, for the GPU-alone runs, by the test.
+Everything measured so far, in one place. All on Verda's cloud, December 11 and 12, 2026, unless noted: an RTX PRO 6000 Blackwell Server Edition (GB202) in confidential-computing mode, in an AMD SEV-SNP VM, NVIDIA driver 595.112.07, clocks locked unless noted; CPU VMs with 4 vCPUs of an AMD EPYC Turin. Every network card was an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s. Every answer was cryptographically verified: by the Sentry with its own key, or, for the GPU-alone runs, by the test.
 
 ## Round trips
 
@@ -43,6 +43,29 @@ A round trip of *t* µs bounds the distance to about 150 × *t* metres: nothing 
 
 Only delays on the Sentry's side may be subtracted, and on the host's side only the GPU's proven floor. A host could hide distance in any other delay it reports. The estimates in the last two rows are from the parts above, not measured.
 
+## Without confidential computing, December 20
+
+Two ordinary (not confidential) VMs, each with an RTX PRO 6000 Blackwell Server Edition, in FIN-03, NVIDIA driver 580.196.07, each with an SR-IOV function of a ConnectX card. With no keys, these runs time the path and prove nothing about the GPU's identity. The GPU ran step 4 of [`semaphore-gate/`](../semaphore-gate/README.md): the doorbell round with plain copies in place of the decryption and the encryption.
+
+| What was timed | Fastest | 5% | Median | Rounds |
+|---|---|---|---|---|
+| The GPU alone, plain copies: doorbell to answer, `--no-barrier` | 2.70 µs | 2.84 | 3.73 | 1,000,000 |
+| The same, with the flush between the copies | 2.87 µs | 3.00 | 3.90 | 100,000 |
+| The same, on a GPU-to-CPU channel | 2.67 µs | 2.81 | 3.71 | 100,000 |
+| The same, with a marker first: the marker / the answer | 1.88 / 3.10 µs | 1.99 / 3.21 | 2.89 / 4.12 | 100,000 |
+| The same at idle clocks, `--no-barrier` | 8.26 µs | 8.46 | 10.92 | 1,000,000 |
+| Step 1: the GPU parked on a semaphore in host memory, the gate opened to the copy out | 1.80 µs | 1.98 | 2.13 | 100,000 |
+| RDMA write, echoed back, between the two VMs (perftest, doubled) | 13.56 µs | typical 18.7 | | 50,000 |
+| RDMA read between the two VMs (perftest) | 13.27 µs | typical 18.6 | | 50,000 |
+| Simulated GPU between the two VMs, RDMA live rounds, back to back | 15.58 µs | 15.90 | 17.74 | 20,000 |
+| The same, 100 µs between rounds | 21.05 µs | 22.98 | 23.40 | 20,000 |
+
+- **The encryption costs the round nothing measurable.** Without it, the round is about 0.4 µs slower: 2.70 µs, against 2.27 µs for the sealed round in confidential mode. A likely reason, not checked: in confidential mode the driver's work launch puts the round's work in the GPU's own memory, while the ordinary launch leaves it in host memory, for the GPU to fetch across PCIe after the doorbell. Either way, the GPU's time goes to the doorbell and the PCIe trips, not to AES-GCM.
+- **Step 1 is faster, and cannot be used.** A GPU already running, polling host memory, finishes the same two copies about 1 µs sooner than after a doorbell. In confidential mode that plain read of host memory faults.
+- **These two GPU VMs sat further apart than the CPU VMs of December 12:** 13.56 µs for an echoed RDMA write, against 9.78 µs. Verda chooses where a VM lands. A short path needs a Sentry placed in the data center, not luck.
+- **Persistence mode keeps the clocks locked.** Without it (`nvidia-smi -pm 1`), the lock was lost when `nvidia-smi` exited, and the first runs went at idle clocks.
+- The records are kept outside the repository, for a later release. The session cost about $3.30.
+
 ## What is shown, and what is not
 
 **Shown:**
@@ -51,6 +74,7 @@ Only delays on the Sentry's side may be subtracted, and on the host's side only 
 - The host can be given every key it needs but one channel's host-to-GPU key, and the GPU still runs normally. A probe proves both which channel the rounds use and that the host lacks that key.
 - The GPU opens the Sentry's nonces and answers under the channel's other key, at full speed: over 200,000 strict rounds with no fault.
 - A Sentry on another machine can time those rounds over RDMA, with the GPU's host in a confidential VM.
+- The copy engine's encryption costs the round nothing measurable: the same round with plain copies, without confidential computing, was no faster (December 20).
 
 **Not shown:**
 

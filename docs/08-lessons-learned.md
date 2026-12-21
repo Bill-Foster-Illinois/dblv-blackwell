@@ -10,6 +10,7 @@ Each of these cost a restart, an hour, or an afternoon. They are listed roughly 
 - **The installed driver isn't the one the documents name.** Verda's documents named 580.126.09; the image had 595.112.07. Build against whatever `modinfo -F version nvidia` says, as `prepare-vm.sh` does.
 - **Device names can change across a restart.** The GPU VM's RDMA device was `mlx5_0` before a restart and `rocep3s0` after. Look it up each time (`rdma link show`).
 - **Cheap CPU VMs are a good rehearsal.** They had the same network card as the GPU VM, at 2% of the price.
+- **An ordinary GPU VM has the card, but not its RDMA driver.** Verda's non-confidential RTX PRO 6000 VM (driver 580.196.07 on December 20) had a ConnectX function on `eth0`; `linux-modules-extra` and `modprobe mlx5_ib` made it an RDMA device.
 
 ## Starting the GPU
 
@@ -20,6 +21,7 @@ Each of these cost a restart, an hour, or an afternoon. They are listed roughly 
 
 ## Timing the GPU
 
+- **Lock the GPU's clocks, with persistence mode on.** Without `nvidia-smi -pm 1`, on an ordinary VM, the lock was lost as soon as `nvidia-smi` exited, and the runs went at idle clocks. Check the clocks after a run, not only before.
 - **Lock the GPU's clocks.** About 11 seconds after it starts, the GPU drops to its idle clocks (180 MHz), and these small rounds never wake it: 7.0 µs a round instead of 2.6. The first rounds after a restart looked fast only because the clocks hadn't dropped yet.
 - **The driver's built-in tests change the key rotation.** With `nvidia-uvm`'s tests switched on, a channel's IVs rotate every 498 messages, which left the Sentry's table of sealed nonces behind. `load.sh --gate-test` restores the usual limit.
 - **Strict mode works, and it is unforgiving.** If a nonce never arrives, the round rings the doorbell on nothing the GPU can open, the channel stops (Xid 71), and the GPU needs a restart. Run anything risky (a new transport, a first try over a card) after the safe tests.
@@ -34,7 +36,7 @@ Each of these cost a restart, an hour, or an afternoon. They are listed roughly 
 - **A far card's acknowledgements are delayed.** Its RDMA acknowledgement of a write can come long after the write landed, so the acknowledgement times nothing useful. They are also the far side's, so they prove nothing.
 - **Reading a card's clock is slow in a VM.** Each reading took 1.4 µs, a system call in these VMs, so mapping card times onto the CPU's clock is uncertain by ±0.7 µs.
 - **Port stamps are exact, but only for UDP.** The cards stamp packets at the port in hardware, which removes the Sentry's own software from a UDP round trip exactly. RDMA's reliable writes can't be port-stamped.
-- **Placement matters more than anything in software.** The GPU VM was 4 µs of wire farther from the CPU VMs than they were from each other. Two connections, faster polling and card stamps together changed nothing measurable.
+- **Placement matters more than anything in software.** The GPU VM was 4 µs of wire farther from the CPU VMs than they were from each other. Two ordinary GPU VMs, on December 20, were farther apart still: 13.56 µs for an echoed RDMA write, against 9.78 µs between the CPU VMs. Two connections, faster polling and card stamps together changed nothing measurable.
 
 ## Process
 

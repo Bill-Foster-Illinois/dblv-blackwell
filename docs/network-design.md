@@ -25,6 +25,8 @@ On Verda, an RTX PRO 6000 Blackwell (GB202) in a confidential VM, driver 595.112
 | The same, with blocking sockets | 7.71 µs | 7.92 µs | The same live rounds |
 | **Round trip by the Sentry's clock, Sentry on the same VM** | **4.84 µs** | **6.02 µs** | Live rounds, 100,000, key withheld from the host |
 
+**Without confidential computing, December 20.** An ordinary VM with the same kind of GPU, driver 580.196.07: the same doorbell round with plain copies in place of the decryption and encryption took 2.70 µs at the fastest (1,000,000 rounds), against 2.27 µs sealed. The encryption costs nothing measurable; the GPU's time is the doorbell and the PCIe trips. See [`07-results.md`](07-results.md).
+
 **Across a network, December 12.** Two CPU-only VMs on Verda, each with an SR-IOV function of a ConnectX-6 Dx at 100 Gbit/s, the GPU simulated ([`semaphore-gate/README.md`](../semaphore-gate/README.md), "Between two machines"):
 
 | Part | Fastest | Typical | Measured how |

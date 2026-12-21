@@ -14,6 +14,7 @@ How we rented the machines, on [Verda](https://verda.com) (formerly DataCrunch, 
 | Network | An SR-IOV function of a ConnectX-6 Dx, 100 Gbit/s, RoCE | The same |
 | Price, December 2026 | $3.29 an hour with its 50 GB disk | $0.062 an hour with disk |
 
+- **An ordinary GPU VM, for timing without confidential computing:** "1x RTX PRO 6000" (`1RTXPRO6000.30V`), image "Ubuntu 24.04 + CUDA 13.4 Open", $3.32 an hour with its disk on December 20. It had driver 580.196.07 and a ConnectX function, whose RDMA driver needs `linux-modules-extra`. Its timings prove nothing about the GPU's identity (step 4 of `semaphore-gate/`).
 - **Use on demand, not spot.** A spot VM can be taken back at any moment.
 - **Put all of them in one location** (we used FIN-03), so they share a private network.
 - **Larger confidential GPUs.** Verda also lists B200 CC and B300 CC, as 4 or 8 GPUs only, at about $14 a GPU-hour. Its documents don't say whether a confidential VM gets an RDMA card on InfiniBand; ask them before booking.

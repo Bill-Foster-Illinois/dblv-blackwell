@@ -5,9 +5,9 @@ This folder holds a test for one question behind low-latency delay-based locatio
 - **Step 1** runs without Confidential Computing, on any NVIDIA GPU that the open driver supports. It proves the code and gives first timings.
 - **Step 2** runs only in Confidential Computing mode, on Hopper or Blackwell. After the gate the copy engine decrypts the nonce into protected GPU memory, checking its authentication tag, and encrypts it back out. That is the round a GPU must do in that mode.
 - **Step 3**, the doorbell, is the same round with no gate in host memory. The round is queued on the GPU with its doorbell held back, and the CPU rings the doorbell, as NVIDIA's driver itself launches work in that mode. The figure that matters is the time from the doorbell to the encrypted answer.
-- **Step 4**, the plain doorbell, is step 3's round without Confidential Computing: two plain copies in place of the decryption and the encryption. It shows how much of step 3's time is the encryption, and lets live rounds run between ordinary GPU VMs. It proves nothing about the GPU's identity, since there are no keys: it is for timing only. Written December 2026, checked in the simulator, not yet run on a GPU.
+- **Step 4**, the plain doorbell, is step 3's round without Confidential Computing: two plain copies in place of the decryption and the encryption. It shows how much of step 3's time is the encryption, and lets live rounds run between ordinary GPU VMs. It proves nothing about the GPU's identity, since there are no keys: it is for timing only. It ran on December 20, 2026: see "Steps 1 and 4 on a GPU".
 
-**Status.** Step 3 works on a real GPU. On Verda, on December 11 and 12, 2026, an RTX PRO 6000 Blackwell Server Edition (GB202) in Confidential Computing mode ran over a million doorbell rounds with no fault and no flag, some on channels keyed from a session a Sentry ran (see `../spdm-relay`). **Lock the GPU's clocks.** Left alone, the GPU drops to its idle clocks about 11 seconds after it starts, and these small rounds do not wake it. With the clocks locked at their maximum and without the two optional flushes (`--no-barrier`), the fastest round from the doorbell to the encrypted answer in host memory took 2.56 microseconds, and 5% of rounds took 2.68 or less. At idle clocks the same took 7.00 and 7.18. See "Step 3 on a GPU" below. The nonce can also come from the Sentry itself, sealed with the channel's key from the relayed session. On December 12 the GPU opened 200,001 of the Sentry's nonces, every answer checked with the Sentry's key, and the rounds were as fast as on the test's own nonces (see "The Sentry's nonces" and "The sixth check"). Later the same day the host was given every key but that channel's host-to-GPU key, so that it could not read or seal a nonce itself, and the GPU answered 200,001 of the Sentry's nonces just the same (see "The seventh check"). Then a Sentry on a CPU VM timed the GPU across Verda's network, reading the answers by RDMA from a mailbox in shared pages: 16.77 microseconds at the fastest, 210,400 rounds in all, every answer checked (see "The real GPU from another machine"). Step 2 cannot work on a real GPU: its gate is a plain read of host memory, which faults in that mode. Steps 1 and 4 have not run on a GPU.
+**Status.** Step 3 works on a real GPU. On Verda, on December 11 and 12, 2026, an RTX PRO 6000 Blackwell Server Edition (GB202) in Confidential Computing mode ran over a million doorbell rounds with no fault and no flag, some on channels keyed from a session a Sentry ran (see `../spdm-relay`). **Lock the GPU's clocks.** Left alone, the GPU drops to its idle clocks about 11 seconds after it starts, and these small rounds do not wake it. With the clocks locked at their maximum and without the two optional flushes (`--no-barrier`), the fastest round from the doorbell to the encrypted answer in host memory took 2.56 microseconds, and 5% of rounds took 2.68 or less. At idle clocks the same took 7.00 and 7.18. See "Step 3 on a GPU" below. The nonce can also come from the Sentry itself, sealed with the channel's key from the relayed session. On December 12 the GPU opened 200,001 of the Sentry's nonces, every answer checked with the Sentry's key, and the rounds were as fast as on the test's own nonces (see "The Sentry's nonces" and "The sixth check"). Later the same day the host was given every key but that channel's host-to-GPU key, so that it could not read or seal a nonce itself, and the GPU answered 200,001 of the Sentry's nonces just the same (see "The seventh check"). Then a Sentry on a CPU VM timed the GPU across Verda's network, reading the answers by RDMA from a mailbox in shared pages: 16.77 microseconds at the fastest, 210,400 rounds in all, every answer checked (see "The real GPU from another machine"). Step 2 cannot work on a real GPU: its gate is a plain read of host memory, which faults in that mode. Steps 1 and 4 ran on December 20, without Confidential Computing: the plain doorbell took 2.70 microseconds at the fastest, slower than step 3's sealed round, so the encryption costs nothing measurable (see "Steps 1 and 4 on a GPU").
 
 ## What one round does
 
@@ -464,6 +464,30 @@ sudo ./dblv_gate_rdma --mode doorbell --live-rdma 2326 --live-address 10.233.0.1
 sudo ~/dblv-build/sentry/dblv_live_rdma /root/dblv-key 8 --rdma --host 10.233.0.1 --rounds 100000 --gap-us 100 --cpu 7 --out live-sentry.csv
 ```
 
+## Steps 1 and 4 on a GPU, December 20, 2026
+
+On Verda, an ordinary (not confidential) VM with an RTX PRO 6000 Blackwell Server Edition (GB202), NVIDIA driver 580.196.07, Ubuntu 24.04, the driver tree patched fresh by `apply_to_driver.py` (it applied to this release without change). Clocks locked, with persistence mode on; pinned to CPU 3; 100 µs before each doorbell. Every round ran, none was flagged, and the kernel logged no fault. The new hook held the doorbell on every round.
+
+| Run | Rounds | Fastest | 5% | Median | Max |
+|---|---|---|---|---|---|
+| Step 4, `--no-barrier` | 1,000,000 | **2.70** | **2.84** | 3.73 | 214.86 |
+| Step 4, `--no-barrier`, 100,000 | 100,000 | 2.70 | 2.84 | 3.73 | 55.73 |
+| Step 4, with the flush between the copies | 100,000 | 2.87 | 3.00 | 3.90 | 72.28 |
+| Step 4, GPU-to-CPU channel, `--no-barrier` | 100,000 | 2.67 | 2.81 | 3.71 | 103.10 |
+| Step 4, with marker: the marker | 100,000 | 1.88 | 1.99 | 2.89 | 17.94 |
+| Step 4, with marker: the answer | 100,000 | 3.10 | 3.21 | 4.12 | 27.27 |
+| Step 4 at idle clocks, `--no-barrier` | 1,000,000 | 8.26 | 8.46 | 10.92 | 869.03 |
+| Step 1, gate opened to marker | 100,000 | 0.74 | 0.78 | 0.92 | 44.28 |
+| Step 1, gate opened to copy out | 100,000 | 1.80 | 1.98 | 2.13 | 44.28 |
+
+Times in microseconds, by the test's clock. Queuing a step-4 round took 0.48 µs. The driver's own host test (`--stock`) passed.
+
+- **The sealed round is faster than the plain one.** Step 3 took 2.27 µs at the fastest (the seventh check); step 4, the same round with plain copies, 2.70. So AES-GCM costs the copy engine nothing measurable, and the GPU's time is the doorbell and the trips across PCIe. A likely reason for the difference, not checked: in Confidential Computing mode the work launch decrypts the round's work into the GPU's own memory, so the GPU reads it locally after the doorbell; the ordinary launch leaves it in host memory.
+- **Step 1 is the fastest, and cannot be used.** A GPU already running and polling host memory finishes the copies about 1 µs sooner than after a doorbell. In Confidential Computing mode that plain read of host memory faults.
+- **Lock the clocks with persistence mode on.** Without `nvidia-smi -pm 1` the lock was lost as soon as `nvidia-smi` exited, and the first runs went at idle clocks (the 8.26 row). The test's own hold on the GPU comes only after its first run.
+- **Live rounds, simulated, over the cards' RDMA.** A second ordinary GPU VM ran the Sentry (`dblv_live_rdma --plain`) against `sim_live --plain --gpu-in-place`: 20,000 rounds each, every answer its nonce, 15.58 µs at the fastest back to back and 21.05 µs with 100 µs between rounds. The two VMs sat further apart than the CPU VMs of December 12 (an echoed RDMA write took 13.56 µs at the fastest, against 9.78), so the live round with the real GPU was not run.
+- The records are kept outside the repository, for a later release. The session cost about $3.30.
+
 ## Step 3 on a GPU
 
 On Verda, December 11, 2026: an RTX PRO 6000 Blackwell Server Edition (GB202), Confidential Computing on, driver 595.112.07, in a confidential VM (AMD SEV-SNP). Every queued round waited for the doorbell, and every answer decrypted to its nonce. Nothing faulted.
@@ -695,9 +719,10 @@ sudo ./dblv_gate --mode both --rounds 50   --park-us 1000000 --out park-1s.csv
 sudo ./dblv_gate --mode gate --rounds 1 --park-us 600000000 --timeout-ms 60000
 ```
 
-Step 4, without Confidential Computing, on an ordinary GPU VM (the driver tree patched fresh, so that it has the second hook). Not yet run on a GPU. One round first, then the floor to compare with step 3's:
+Step 4, without Confidential Computing, on an ordinary GPU VM (the driver tree patched fresh, so that it has the second hook). One round first, then the floor to compare with step 3's:
 
 ```bash
+sudo nvidia-smi -pm 1     # persistence mode: without it the clock lock is lost when nvidia-smi exits
 sudo nvidia-smi -lgc 2430,2430 && sudo nvidia-smi -lmc 12481,12481      # the GPU's maxima, as for step 3
 sudo ./dblv_gate --mode plain-doorbell-both --rounds 1 --out plain-first.csv
 sudo ./dblv_gate --mode plain-doorbell --rounds 1000000 --cpu 3 --no-barrier --out plain-doorbell.csv
@@ -793,7 +818,7 @@ Flags in the CSV:
 - **A stuck round cannot be interrupted.** If the GPU stops responding, the test waits in the kernel for the driver to report an error. If the driver never does, reboot.
 - **A long park may end in a GPU error.** That is the point of the 10-minute test. Afterwards the driver may refuse all work until the modules are reloaded.
 - **Step 1 says nothing about Confidential Computing.** Its modes refuse to run there. On Google Cloud, run step 1 on an ordinary VM and step 2 on a Confidential VM.
-- **Step 4 times the path, and proves nothing else.** With no keys, the host could answer for the GPU, and nothing stops a Sentry's nonce being read on the way. Its live rounds over RDMA were compiled, not run: the simulated RDMA run (`sim/run_live_rdma.sh`) needs a Linux machine with software RDMA.
+- **Step 4 times the path, and proves nothing else.** With no keys, the host could answer for the GPU, and nothing stops a Sentry's nonce being read on the way. Its live rounds have run over the cards' RDMA with the GPU simulated, between two ordinary VMs, but not yet with the real GPU.
 - **In Confidential Computing mode, load the patched modules first.** After an unload, the GPU refuses every driver until the VM restarts, even the stock one. Hold the stock driver back with `../spdm-relay/hold-stock-driver.conf`, restart, and load ours as the first driver.
 - **A fault there needs a reboot.** A plain read or write of host memory leaves the GPU unusable until the VM restarts. On Verda the shutdown that followed took five minutes, and a Force shutdown.
 - **A failed decryption stops the channel.** If the tag check fails on the GPU, the driver reports a channel error and the run ends. That should happen only if the gate did not hold, or the IVs fell out of step.
