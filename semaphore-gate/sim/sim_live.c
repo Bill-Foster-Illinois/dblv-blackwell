@@ -10,7 +10,7 @@
  * libspdm's AES-GCM) can seal and check as it would for a real GPU.
  *
  * Usage:
- *     sim_live KEY CHANNEL [--port N] [--wait-s N] [--timeout-ms N]
+ *     sim_live KEY CHANNEL | --plain  [--port N] [--wait-s N] [--timeout-ms N]
  *              [--busy-poll] [--link-cpu N] [--gpu-delay-us N] [--not-strict]
  *              [--gpu-in-place]     the doorbell runs the GPU's work in the test's
  *                                   own thread: no hand-off to a GPU thread
@@ -21,6 +21,10 @@
  *              [--hw-stamps IFACE]  over UDP: the card's port stamps, reported to the Sentry
  *
  * Then run dblv_live KEY CHANNEL against it. Built and run by run_live.sh.
+ *
+ * --plain, in place of KEY and CHANNEL: step 4, no Confidential Computing.
+ * The plain doorbell: no keys, the GPU's work two plain copies. Run
+ * dblv_live --plain against it.
  */
 
 #define _GNU_SOURCE
@@ -99,6 +103,8 @@ int main(int argc, char **argv)
     pthread_t thread;
     FILE *key_file;
     bool strict = true;
+    bool plain = false;
+    int first_option = 3;
     const char *rdma_address = NULL;
     const char *udp_address = "127.0.0.1";
     unsigned flagged = 0;
@@ -108,14 +114,19 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IOLBF, 0);
     memset(&link, 0, sizeof(link));
     link.cpu = -1;
-    if (argc < 3) {
-        fprintf(stderr, "usage: sim_live KEY CHANNEL [--port N] [--wait-s N] [--timeout-ms N] [--busy-poll]\n"
+    if (argc >= 2 && strcmp(argv[1], "--plain") == 0) {
+        plain = true;
+        strict = false;
+        first_option = 2;
+    }
+    if (!plain && argc < 3) {
+        fprintf(stderr, "usage: sim_live KEY CHANNEL | --plain  [--port N] [--wait-s N] [--timeout-ms N] [--busy-poll]\n"
                         "                [--link-cpu N] [--gpu-delay-us N] [--not-strict] [--gpu-in-place]\n"
                         "                [--rdma ADDRESS [--shared]] [--address ADDRESS] [--hw-stamps IFACE]\n");
         return 2;
     }
-    channel = strtoul(argv[2], NULL, 10);
-    for (a = 3; a < argc; a++) {
+    channel = plain ? 0 : strtoul(argv[2], NULL, 10);
+    for (a = first_option; a < argc; a++) {
         if (strcmp(argv[a], "--port") == 0 && a + 1 < argc)
             port = strtoul(argv[++a], NULL, 10);
         else if (strcmp(argv[a], "--wait-s") == 0 && a + 1 < argc)
@@ -140,25 +151,29 @@ int main(int argc, char **argv)
             use_shared = true;
         else if (strcmp(argv[a], "--not-strict") == 0)
             strict = false;
+        else if (strcmp(argv[a], "--plain") == 0 && plain)
+            ;
         else {
             fprintf(stderr, "sim_live: unknown option %s\n", argv[a]);
             return 2;
         }
     }
 
-    /* The channel's keys, as the GPU derives them. */
-    key_file = fopen(argv[1], "rb");
-    if (!key_file || fread(master, 1, sizeof(master), key_file) != sizeof(master) ||
-        !nv_channel_seed_init(&chain, master)) {
-        fprintf(stderr, "sim_live: cannot read a 32-byte key from %s\n", argv[1]);
-        return 1;
+    /* The channel's keys, as the GPU derives them. None for the plain doorbell. */
+    if (!plain) {
+        key_file = fopen(argv[1], "rb");
+        if (!key_file || fread(master, 1, sizeof(master), key_file) != sizeof(master) ||
+            !nv_channel_seed_init(&chain, master)) {
+            fprintf(stderr, "sim_live: cannot read a 32-byte key from %s\n", argv[1]);
+            return 1;
+        }
+        fclose(key_file);
+        for (i = 0; i <= channel; i++)
+            nv_channel_keys_next(&chain, sim_h2d, sim_d2h);
+        nv_wipe(master, sizeof(master));
     }
-    fclose(key_file);
-    for (i = 0; i <= channel; i++)
-        nv_channel_keys_next(&chain, sim_h2d, sim_d2h);
-    nv_wipe(master, sizeof(master));
 
-    g_uvm_global.conf_computing_enabled = true;
+    g_uvm_global.conf_computing_enabled = !plain;
     sim_live_start((unsigned)delay_us, in_place);
 
     link.timeout_ms = (unsigned)timeout_ms;
@@ -207,8 +222,8 @@ int main(int argc, char **argv)
     pthread_create(&thread, NULL, live_link_serve, &link);
 
     memset(&params, 0, sizeof(params));
-    params.mode = UVM_TEST_DBLV_GATE_MODE_DOORBELL | UVM_TEST_DBLV_GATE_MODE_LIVE |
-                  (strict ? UVM_TEST_DBLV_GATE_MODE_STRICT : 0);
+    params.mode = (plain ? UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL : UVM_TEST_DBLV_GATE_MODE_DOORBELL) |
+                  UVM_TEST_DBLV_GATE_MODE_LIVE | (strict ? UVM_TEST_DBLV_GATE_MODE_STRICT : 0);
     params.rounds = link.rounds;
     params.timeout_ms = timeout_ms;
     params.results = (NvU64)(uintptr_t)results;

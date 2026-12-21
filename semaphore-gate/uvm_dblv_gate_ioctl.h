@@ -40,8 +40,9 @@ typedef uint32_t NV_STATUS;
 #define UVM_TEST_DBLV_GATE_MAX_ROUNDS           10000000
 
 /*
- * mode bits. COPY, SECURE_COPY and DOORBELL exclude each other.
- * Without Confidential Computing: MARKER, COPY, or both (step 1).
+ * mode bits. COPY, SECURE_COPY, DOORBELL and PLAIN_DOORBELL exclude each other.
+ * Without Confidential Computing: MARKER, COPY, or both (step 1), or
+ * PLAIN_DOORBELL, with or without MARKER (step 4).
  * With it: SECURE_COPY (step 2) or DOORBELL (step 3), each with or without
  * MARKER. There the GPU may write host memory only encrypted, so the marker
  * is an encrypted write too. Step 2 cannot work on a real GPU: its gate is a
@@ -63,7 +64,8 @@ typedef uint32_t NV_STATUS;
 #define UVM_TEST_DBLV_GATE_MODE_RELEASE         0x10
 
 /*
- * DOORBELL only: no flush after the marker or after the decryption. The
+ * DOORBELL and PLAIN_DOORBELL only: no flush after the marker or after the
+ * decryption (for PLAIN_DOORBELL, the first copy). The
  * copy engine otherwise flushes its writes after each, to host memory after
  * the marker and within the GPU after the decryption. The answer keeps its
  * flush to host memory. If the encryption then reads the nonce before the
@@ -130,11 +132,35 @@ typedef uint32_t NV_STATUS;
  *
  * Not with SENTRY_NONCE or PROBE. The run is `rounds` rounds long: runner
  * and Sentry agree the number beforehand.
+ *
+ * With PLAIN_DOORBELL the same, with nothing sealed: the Sentry sends the
+ * nonce in the clear in `down.cipher`, the IV is a stand-in (the round's
+ * number in the counter, the rest zero), and the answer in `up.cipher` is
+ * the nonce as the GPU copied it, its tag zero. A nonce that does not come
+ * in time is replaced by one of the test's own, flagged OWN_NONCE.
  */
 #define UVM_TEST_DBLV_GATE_MODE_LIVE            0x200
 
 /*
- * For the secure copy and the doorbell: the channel the round runs on. The
+ * Step 4, without Confidential Computing: the doorbell round, with plain
+ * copies in place of the decryption and the encryption. The round is queued
+ * with its doorbell held back, as in step 3, by a second hook in the
+ * driver's ordinary launch (apply_to_driver.py): GPPut is written, the
+ * doorbell is not. Then the copy engine copies the nonce from host memory
+ * into GPU memory, flushes within the GPU, and copies it back out to host
+ * memory. The CPU watches for the nonce to appear there. With MARKER, a
+ * plain semaphore release to host memory comes first.
+ *
+ * It measures the same path as step 3 less the AES-GCM, and so the
+ * encryption's share of step 3's time. It proves nothing about the GPU's
+ * identity: with no keys, the host could answer for the GPU. For timing
+ * only. With NO_BARRIER (no flush after the marker or the first copy) and
+ * LIVE. Not with SENTRY_NONCE, PROBE, STRICT or `crypto`.
+ */
+#define UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL  0x400
+
+/*
+ * For the secure copy and both doorbells: the channel the round runs on. The
  * low 8 bits are the kind of channel. Bits 8 to 15, if not zero, are one more
  * than the index of the channel in the driver's pool for that kind; zero lets
  * the driver choose, as it does for its own work.

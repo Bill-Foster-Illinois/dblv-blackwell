@@ -80,6 +80,18 @@
  * runner connects to the Sentry over the network. The Sentry times the
  * round from sending the nonce to receiving the answer.
  *
+ * Step 4 runs step 3's round without Confidential Computing, with plain
+ * copies in place of the decryption and the encryption:
+ *
+ *     release  C = seq        optional marker: the first thing the round does
+ *     copy     in  -> vid     the nonce, from host memory into GPU memory
+ *     copy     vid -> out     and back out to host memory
+ *
+ * queued with its doorbell held back by a second hook, in the driver's
+ * ordinary launch, and rung by the CPU. It times the same path less the
+ * AES-GCM, live rounds included. With no keys it proves nothing about the
+ * GPU's identity: it is for timing only.
+ *
  * Written against NVIDIA open-gpu-kernel-modules 620.85.02. Install it into
  * a driver tree with apply_to_driver.py.
  */
@@ -1259,6 +1271,231 @@ ring_and_wait:
     return status;
 }
 
+// Step 4: no Confidential Computing. The live rounds' stand-in for an IV:
+// the round's number in the counter, the rest zero.
+static void dblv_plain_iv(UvmCslIv *iv, NvU32 seq)
+{
+    memset(iv, 0, sizeof(*iv));
+    iv->iv[0] = (NvU8)seq;
+    iv->iv[1] = (NvU8)(seq >> 8);
+    iv->iv[2] = (NvU8)(seq >> 16);
+    iv->iv[3] = (NvU8)(seq >> 24);
+}
+
+// True once the GPU's copy has put the whole of the nonce in "out".
+static bool dblv_plain_answered(const dblv_gate_bufs_t *bufs, const NvU64 nonce[2])
+{
+    return READ_ONCE(bufs->out_cpu[1]) == nonce[1] && READ_ONCE(bufs->out_cpu[0]) == nonce[0];
+}
+
+// Step 4: the doorbell round of step 3, without Confidential Computing, so
+// with plain copies in place of the decryption and the encryption:
+//
+//     release  C = seq        optional marker: the first thing the round does
+//     copy     in  -> vid     the nonce, from host memory into GPU memory
+//     copy     vid -> out     and back out to host memory
+//
+// queued with its doorbell held back, and started by the CPU ringing it.
+// For timing only: with no keys, nothing proves the GPU answered.
+static NV_STATUS dblv_gate_round_plain_doorbell(uvm_gpu_t *gpu,
+                                                dblv_gate_bufs_t *bufs,
+                                                NvU32 mode,
+                                                uvm_channel_type_t channel_type,
+                                                NvU64 park_us,
+                                                NvU64 timeout_ns,
+                                                NvU32 seq,
+                                                NvU64 *submit_ns,
+                                                NvU64 *gate_ns,
+                                                NvU64 *copy_ns,
+                                                NvU32 *flags,
+                                                uvm_channel_t *chosen,
+                                                UVM_TEST_DBLV_GATE_ROUND *where,
+                                                UVM_TEST_DBLV_GATE_MAILBOX __user *mailbox)
+{
+    uvm_push_t push;
+    NV_STATUS status;
+    NV_STATUS wait_status;
+    const bool want_marker = (mode & UVM_TEST_DBLV_GATE_MODE_MARKER) != 0;
+    const bool no_barrier = (mode & UVM_TEST_DBLV_GATE_MODE_NO_BARRIER) != 0;
+    const bool live = mailbox != NULL;
+    static const NvU8 zero_tag[16];
+    NvU8 sentry_nonce[DBLV_NONCE_BYTES];
+    NvU8 unused_tag[16];
+    NvU64 nonce[2] = {0, 0};
+    NvU64 answer[2];
+    NvU64 t_queue;
+    NvU64 t_open = 0;
+    NvU64 t_seen = 0;
+    NvU64 now;
+    NvU64 t_marker = 0;
+    NvU64 t_copy = 0;
+    uvm_channel_t *channel;
+    UvmCslIv iv;
+    bool rung = false;
+    bool posted = false;
+
+    *submit_ns = 0;
+    *gate_ns = 0;
+    *copy_ns = 0;
+    *flags = 0;
+
+    // A nonce half of zero, or one equal to the stale value, would make the
+    // checks below ambiguous.
+    do {
+        get_random_bytes(nonce, sizeof(nonce));
+    } while (nonce[0] == 0 || nonce[1] == 0 || nonce[1] == 0xa5a5a5a5a5a5a5a5ull);
+
+    // "out" starts at zero, so that the CPU can see the copy arrive. The
+    // nonce is in "in" before the round is queued, as in step 3, so that a
+    // round that starts too early is flagged and does not fail. A live
+    // round's nonce comes later: until then "in" holds a stale value, which
+    // a round that starts early copies out, and is flagged.
+    WRITE_ONCE(bufs->out_cpu[0], 0);
+    WRITE_ONCE(bufs->out_cpu[1], 0);
+    WRITE_ONCE(bufs->in_cpu[0], live ? 0x5a5a5a5a5a5a5a5aull : nonce[0]);
+    WRITE_ONCE(bufs->in_cpu[1], live ? 0xa5a5a5a5a5a5a5a5ull : nonce[1]);
+    mb();
+
+    if (chosen)
+        status = uvm_push_begin_on_channel(chosen, &push, "dblv gate plain doorbell round %u", seq);
+    else
+        status = uvm_push_begin(gpu->channel_manager, channel_type, &push, "dblv gate plain doorbell round %u", seq);
+    if (status != NV_OK)
+        return status;
+
+    channel = push.channel;
+    dblv_note_channel(where, channel);
+
+    // The first thing the GPU does once the doorbell rings.
+    if (want_marker) {
+        if (no_barrier)
+            uvm_push_set_flag(&push, UVM_PUSH_FLAG_NEXT_MEMBAR_NONE);
+        gpu->parent->host_hal->semaphore_release(&push, bufs->sem_gpu_va + DBLV_SEM_C_OFFSET, seq);
+    }
+
+    // The nonce must be in GPU memory before it is copied back out. A flush
+    // within the GPU makes sure, unless asked to go without.
+    uvm_push_set_flag(&push, no_barrier ? UVM_PUSH_FLAG_NEXT_MEMBAR_NONE : UVM_PUSH_FLAG_NEXT_MEMBAR_GPU);
+    gpu->parent->ce_hal->memcopy(&push, bufs->vid_gpu, bufs->in_gpu, DBLV_NONCE_BYTES);
+
+    // The answer, with the default system memory barrier: when it is seen,
+    // it is in host memory.
+    gpu->parent->ce_hal->memcopy(&push, bufs->out_gpu, bufs->vid_gpu, DBLV_NONCE_BYTES);
+
+    // Queue the round. The driver's hook in its ordinary launch sees this
+    // push, writes the GPU's queue entry and its write pointer, but does not
+    // ring the doorbell, and clears the pointer to say so.
+    WRITE_ONCE(uvm_dblv_gate_hold_doorbell_push, &push);
+    t_queue = ktime_get_raw_ns();
+    uvm_push_end(&push);
+    *submit_ns = ktime_get_raw_ns() - t_queue;
+
+    dblv_plain_iv(&iv, seq);
+
+    if (READ_ONCE(uvm_dblv_gate_hold_doorbell_push) == &push) {
+        // The hook never saw the push: the driver launched it, and rang the
+        // doorbell, some other way.
+        WRITE_ONCE(uvm_dblv_gate_hold_doorbell_push, NULL);
+        *flags |= UVM_TEST_DBLV_GATE_FLAG_NO_HOLD;
+        status = NV_ERR_NOT_SUPPORTED;
+        rung = true;
+        goto ring_and_wait;
+    }
+
+    if (live) {
+        // The Sentry's nonce, in the clear, while the round waits. Without
+        // one, the test's own.
+        if (dblv_live_post_ready(mailbox, seq, &iv) &&
+            dblv_live_take(mailbox, seq, &iv, timeout_ns, sentry_nonce, unused_tag, &t_seen))
+            memcpy(nonce, sentry_nonce, sizeof(nonce));
+        else
+            *flags |= UVM_TEST_DBLV_GATE_FLAG_OWN_NONCE;
+        WRITE_ONCE(bufs->in_cpu[0], nonce[0]);
+        WRITE_ONCE(bufs->in_cpu[1], nonce[1]);
+        mb();
+        status = NV_OK;
+    }
+    else {
+        status = dblv_gate_park(park_us);
+    }
+
+    // Nothing may have run before the doorbell.
+    if ((want_marker && READ_ONCE(*bufs->sem_c) == seq) ||
+        READ_ONCE(bufs->out_cpu[0]) != 0 || READ_ONCE(bufs->out_cpu[1]) != 0)
+        *flags |= UVM_TEST_DBLV_GATE_FLAG_NOT_HELD;
+
+    if (status != NV_OK)
+        goto ring_and_wait;
+
+    t_open = ktime_get_raw_ns();
+    uvm_dblv_gate_ring_doorbell(channel);
+    rung = true;
+
+    for (;;) {
+        // The marker comes before the answer. Reading the answer first means
+        // it can never appear to come before the marker. Memory first, clock
+        // second.
+        const bool answered = dblv_plain_answered(bufs, nonce);
+        const bool marked = want_marker && READ_ONCE(*bufs->sem_c) == seq;
+
+        now = ktime_get_raw_ns();
+
+        if (answered && t_copy == 0)
+            t_copy = now;
+
+        if (marked && t_marker == 0)
+            t_marker = now;
+
+        if ((!want_marker || t_marker != 0) && t_copy != 0)
+            break;
+
+        if (now - t_open > timeout_ns) {
+            *flags |= UVM_TEST_DBLV_GATE_FLAG_OPEN_TIMEOUT;
+            status = NV_ERR_TIMEOUT;
+            break;
+        }
+
+        if (now - t_open > DBLV_TIGHT_SPIN_NS)
+            cond_resched();
+    }
+
+    if (t_marker != 0)
+        *gate_ns = t_marker - t_open;
+    if (t_copy != 0)
+        *copy_ns = t_copy - t_open;
+
+    // The answer goes back at once, before the push is waited for.
+    if (live && t_copy != 0) {
+        answer[0] = READ_ONCE(bufs->out_cpu[0]);
+        answer[1] = READ_ONCE(bufs->out_cpu[1]);
+        dblv_live_post_answer(mailbox, seq, *flags, &iv, (const NvU8 *)answer, zero_tag, t_seen, t_open, t_copy);
+        posted = true;
+    }
+
+ring_and_wait:
+    // The push must run before the buffers are reused or freed. Ring the
+    // doorbell if that has not happened, or again if no answer came. A ring
+    // with nothing queued does nothing.
+    if (!rung || status != NV_OK)
+        uvm_dblv_gate_ring_doorbell(channel);
+
+    wait_status = uvm_push_wait(&push);
+    if (status == NV_OK)
+        status = wait_status;
+
+    if (status == NV_OK && !dblv_plain_answered(bufs, nonce))
+        *flags |= UVM_TEST_DBLV_GATE_FLAG_MISMATCH;
+
+    // A round that failed still says so, so that the runner and the Sentry do not wait for it.
+    if (live && !posted) {
+        answer[0] = READ_ONCE(bufs->out_cpu[0]);
+        answer[1] = READ_ONCE(bufs->out_cpu[1]);
+        dblv_live_post_answer(mailbox, seq, *flags, &iv, (const NvU8 *)answer, zero_tag, t_seen, t_open, t_copy);
+    }
+
+    return status;
+}
+
 static NV_STATUS dblv_gate_run(uvm_gpu_t *gpu, UVM_TEST_DBLV_GATE_PARAMS *params)
 {
     NV_STATUS status;
@@ -1266,6 +1503,7 @@ static NV_STATUS dblv_gate_run(uvm_gpu_t *gpu, UVM_TEST_DBLV_GATE_PARAMS *params
     const bool want_copy = (params->mode & UVM_TEST_DBLV_GATE_MODE_COPY) != 0;
     const bool want_secure_copy = (params->mode & UVM_TEST_DBLV_GATE_MODE_SECURE_COPY) != 0;
     const bool want_doorbell = (params->mode & UVM_TEST_DBLV_GATE_MODE_DOORBELL) != 0;
+    const bool want_plain_doorbell = (params->mode & UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL) != 0;
     const bool want_secure = want_secure_copy || want_doorbell;
     uvm_channel_type_t channel_type = UVM_CHANNEL_TYPE_CPU_TO_GPU;
     uvm_channel_t *chosen = NULL;
@@ -1294,7 +1532,7 @@ static NV_STATUS dblv_gate_run(uvm_gpu_t *gpu, UVM_TEST_DBLV_GATE_PARAMS *params
         return NV_ERR_NOT_SUPPORTED;
     }
 
-    if (want_secure) {
+    if (want_secure || want_plain_doorbell) {
         channel_type = UVM_TEST_DBLV_GATE_CHANNEL_KIND(params->channel) == UVM_TEST_DBLV_GATE_CHANNEL_GPU_TO_CPU ?
                        UVM_CHANNEL_TYPE_GPU_TO_CPU :
                        UVM_CHANNEL_TYPE_CPU_TO_GPU;
@@ -1310,7 +1548,9 @@ static NV_STATUS dblv_gate_run(uvm_gpu_t *gpu, UVM_TEST_DBLV_GATE_PARAMS *params
             }
             chosen = pool->channels + index;
         }
+    }
 
+    if (want_secure) {
         // Key rotation waits for every channel of a pool to go idle, and a
         // channel parked on the gate is not idle. A rotation between reserving
         // an IV and using it would also change the key. So rotation is off
@@ -1351,7 +1591,7 @@ static NV_STATUS dblv_gate_run(uvm_gpu_t *gpu, UVM_TEST_DBLV_GATE_PARAMS *params
     }
 
     // Set up at the first run, and kept. The first round after set-up is slower.
-    status = dblv_gate_warm_up(gpu, want_copy, want_secure, &bufs);
+    status = dblv_gate_warm_up(gpu, want_copy || want_plain_doorbell, want_secure, &bufs);
     if (status != NV_OK)
         goto out;
 
@@ -1387,6 +1627,21 @@ static NV_STATUS dblv_gate_run(uvm_gpu_t *gpu, UVM_TEST_DBLV_GATE_PARAMS *params
                                               sentry,
                                               crypto ? &seal : NULL,
                                               mailbox);
+        else if (want_plain_doorbell)
+            status = dblv_gate_round_plain_doorbell(gpu,
+                                                    bufs,
+                                                    params->mode,
+                                                    channel_type,
+                                                    params->park_us,
+                                                    timeout_ms * NSEC_PER_MSEC,
+                                                    i + 1,
+                                                    &round.submit_ns,
+                                                    &round.gate_ns,
+                                                    &round.copy_ns,
+                                                    &round.flags,
+                                                    chosen,
+                                                    &round,
+                                                    mailbox);
         else if (want_secure)
             status = dblv_gate_round_secure(gpu,
                                             bufs,
@@ -1464,10 +1719,13 @@ NV_STATUS uvm_test_dblv_gate(UVM_TEST_DBLV_GATE_PARAMS *params, struct file *fil
                               UVM_TEST_DBLV_GATE_MODE_SENTRY_NONCE |
                               UVM_TEST_DBLV_GATE_MODE_PROBE |
                               UVM_TEST_DBLV_GATE_MODE_STRICT |
-                              UVM_TEST_DBLV_GATE_MODE_LIVE;
+                              UVM_TEST_DBLV_GATE_MODE_LIVE |
+                              UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL;
     const NvU32 rounds = params->mode & (UVM_TEST_DBLV_GATE_MODE_COPY |
                                          UVM_TEST_DBLV_GATE_MODE_SECURE_COPY |
-                                         UVM_TEST_DBLV_GATE_MODE_DOORBELL);
+                                         UVM_TEST_DBLV_GATE_MODE_DOORBELL |
+                                         UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL);
+    const NvU32 doorbells = UVM_TEST_DBLV_GATE_MODE_DOORBELL | UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL;
 
     BUILD_BUG_ON(sizeof(UVM_TEST_DBLV_GATE_PARAMS) != UVM_TEST_DBLV_GATE_PARAMS_SIZE);
     BUILD_BUG_ON(sizeof(UVM_TEST_DBLV_GATE_ROUND) != UVM_TEST_DBLV_GATE_ROUND_SIZE);
@@ -1504,7 +1762,7 @@ NV_STATUS uvm_test_dblv_gate(UVM_TEST_DBLV_GATE_PARAMS *params, struct file *fil
     if ((rounds & (rounds - 1)) != 0)
         return NV_ERR_INVALID_ARGUMENT;
 
-    if ((params->mode & UVM_TEST_DBLV_GATE_MODE_NO_BARRIER) && !(params->mode & UVM_TEST_DBLV_GATE_MODE_DOORBELL))
+    if ((params->mode & UVM_TEST_DBLV_GATE_MODE_NO_BARRIER) && !(params->mode & doorbells))
         return NV_ERR_INVALID_ARGUMENT;
 
     // The crypto records and the Sentry's nonces are for the doorbell. The
@@ -1532,13 +1790,15 @@ NV_STATUS uvm_test_dblv_gate(UVM_TEST_DBLV_GATE_PARAMS *params, struct file *fil
          (params->mode & UVM_TEST_DBLV_GATE_MODE_SENTRY_NONCE)))
         return NV_ERR_INVALID_ARGUMENT;
 
+    // Strict is for a withheld key, and the plain doorbell has none.
     if ((params->mode & UVM_TEST_DBLV_GATE_MODE_STRICT) &&
-        !(params->mode & (UVM_TEST_DBLV_GATE_MODE_SENTRY_NONCE | UVM_TEST_DBLV_GATE_MODE_LIVE)))
+        (!(params->mode & (UVM_TEST_DBLV_GATE_MODE_SENTRY_NONCE | UVM_TEST_DBLV_GATE_MODE_LIVE)) ||
+         (params->mode & UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL)))
         return NV_ERR_INVALID_ARGUMENT;
 
     // Live rounds take their nonces from the mailbox, and from nowhere else.
     if (params->mode & UVM_TEST_DBLV_GATE_MODE_LIVE) {
-        if (!(params->mode & UVM_TEST_DBLV_GATE_MODE_DOORBELL) || params->mailbox == 0 ||
+        if (!(params->mode & doorbells) || params->mailbox == 0 ||
             (params->mode & (UVM_TEST_DBLV_GATE_MODE_SENTRY_NONCE | UVM_TEST_DBLV_GATE_MODE_PROBE)))
             return NV_ERR_INVALID_ARGUMENT;
     }
@@ -1551,9 +1811,9 @@ NV_STATUS uvm_test_dblv_gate(UVM_TEST_DBLV_GATE_PARAMS *params, struct file *fil
         (params->channel >> 16) != 0)
         return NV_ERR_INVALID_ARGUMENT;
 
-    // Only the secure copy and the doorbell run on a channel the test can choose.
+    // Only the secure copy and the doorbells run on a channel the test can choose.
     if (UVM_TEST_DBLV_GATE_CHANNEL_INDEX(params->channel) != 0 &&
-        !(params->mode & (UVM_TEST_DBLV_GATE_MODE_SECURE_COPY | UVM_TEST_DBLV_GATE_MODE_DOORBELL)))
+        !(params->mode & (UVM_TEST_DBLV_GATE_MODE_SECURE_COPY | doorbells)))
         return NV_ERR_INVALID_ARGUMENT;
 
     // One run at a time, since the kept buffers are shared.

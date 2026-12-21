@@ -78,6 +78,32 @@ host_code=$?
 [ "$host_code" -ne 0 ] && grep -q "no HELLO from a Sentry" "$work/host3.log" \
     && ok "the host gives up before any round is queued" || bad "the host should give up: $(cat "$work/host3.log")"
 
+echo "4. step 4, the plain doorbell: no keys, 200 rounds"
+port=$((port + 1))
+"$work/sim_live" --plain --port "$port" > "$work/host4.log" 2>&1 &
+host=$!
+sleep 0.5
+"$live" --plain --port "$port" --rounds 200 --gap-us 20 > "$work/sentry4.log" 2>&1
+sentry_code=$?
+wait "$host"
+host_code=$?
+[ "$sentry_code" -eq 0 ] && grep -q "answers that check: 200" "$work/sentry4.log" && grep -q "^plain: no keys" "$work/sentry4.log" \
+    && ok "the Sentry sent 200 nonces in the clear, and every answer is its nonce" \
+    || bad "the plain Sentry's run failed (exit $sentry_code)"
+[ "$host_code" -eq 0 ] && ok "the host ran every plain round on the Sentry's nonce, none flagged" \
+    || bad "the plain host's run failed: $(grep '^sim_live:' "$work/host4.log")"
+
+echo "5. a plain Sentry against a host that expects keys"
+port=$((port + 1))
+"$work/sim_live" "$work/key" 8 --port "$port" --timeout-ms 300 > "$work/host5.log" 2>&1 &
+host=$!
+sleep 0.5
+"$live" --plain --port "$port" --rounds 3 --timeout-ms 1000 > "$work/sentry5.log" 2>&1
+sentry_code=$?
+wait "$host"
+[ "$sentry_code" -ne 0 ] && grep -q "answers that check: 0" "$work/sentry5.log" \
+    && ok "no answer checks: a nonce in the clear is not one the GPU can open" || bad "the plain Sentry should have failed (exit $sentry_code)"
+
 echo
 [ "$failures" -eq 0 ] && echo "all checks passed" || echo "$failures checks FAILED"
 exit $((failures != 0))

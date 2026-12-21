@@ -12,6 +12,8 @@
  *                                                       with the Sentry's nonces
  *          sudo ./dblv_gate --mode doorbell --live 2325 --strict ...       live rounds: a Sentry (dblv_live)
  *                                                       sends each nonce over the network
+ *          sudo ./dblv_gate --mode plain-doorbell --live-rdma 2326 ...     the same without Confidential
+ *                                                       Computing: plain copies, for timing only
  * Help:    ./dblv_gate --help
  *
  * The module must be loaded with uvm_enable_builtin_tests=1.
@@ -131,8 +133,15 @@ static void usage(FILE *out)
         "                              and started by the CPU ringing its doorbell\n"
         "                              (step 3; needs Confidential Computing mode)\n"
         "                            doorbell-both: a marker first, then the round\n"
+        "                            plain-doorbell: the doorbell round without\n"
+        "                              Confidential Computing, plain copies in place\n"
+        "                              of the decryption and encryption (step 4).\n"
+        "                              For timing only: no keys, so nothing proves\n"
+        "                              that the GPU answered\n"
+        "                            plain-doorbell-both: a marker first, then that\n"
         "  --no-barrier            doorbell modes: no flush after the marker or the\n"
-        "                          decryption; a wrong answer is flagged 0x8\n"
+        "                          decryption (or first copy); a wrong answer is\n"
+        "                          flagged 0x8\n"
         "  --crypto-out FILE       doorbell modes: write, for each round, the nonce as\n"
         "                          the GPU received it and the answer it sent back,\n"
         "                          with their IVs, 120 bytes a round, for the Sentry\n"
@@ -154,6 +163,8 @@ static void usage(FILE *out)
         "                          (sentry/dblv_live) on UDP PORT; it says how many\n"
         "                          rounds, and sends each round's nonce while the\n"
         "                          round waits. With --strict for a withheld key.\n"
+        "                          With the plain doorbell, the Sentry runs with\n"
+        "                          --plain and sends the nonce in the clear.\n"
         "  --live-rdma PORT        the same over RDMA: the Sentry writes each nonce\n"
         "                          straight into the test's mailbox. Needs a build\n"
         "                          with -DWITH_RDMA and an RDMA device on the address.\n"
@@ -394,8 +405,9 @@ int main(int argc, char **argv)
     NvU32 mode = UVM_TEST_DBLV_GATE_MODE_MARKER | UVM_TEST_DBLV_GATE_MODE_COPY;
     NvU32 channel = UVM_TEST_DBLV_GATE_CHANNEL_CPU_TO_GPU;
     const NvU32 any_copy = UVM_TEST_DBLV_GATE_MODE_COPY | UVM_TEST_DBLV_GATE_MODE_SECURE_COPY |
-                           UVM_TEST_DBLV_GATE_MODE_DOORBELL;
+                           UVM_TEST_DBLV_GATE_MODE_DOORBELL | UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL;
     const NvU32 cc_modes = UVM_TEST_DBLV_GATE_MODE_SECURE_COPY | UVM_TEST_DBLV_GATE_MODE_DOORBELL;
+    const NvU32 doorbells = UVM_TEST_DBLV_GATE_MODE_DOORBELL | UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL;
     unsigned long long rounds = 1000;
     unsigned long long park_us = 100;
     unsigned long long timeout_ms = 2000;
@@ -463,8 +475,13 @@ int main(int argc, char **argv)
                     mode = UVM_TEST_DBLV_GATE_MODE_DOORBELL;
                 else if (strcmp(optarg, "doorbell-both") == 0)
                     mode = UVM_TEST_DBLV_GATE_MODE_MARKER | UVM_TEST_DBLV_GATE_MODE_DOORBELL;
+                else if (strcmp(optarg, "plain-doorbell") == 0)
+                    mode = UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL;
+                else if (strcmp(optarg, "plain-doorbell-both") == 0)
+                    mode = UVM_TEST_DBLV_GATE_MODE_MARKER | UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL;
                 else
-                    die("--mode must be gate, copy, both, secure, secure-both, doorbell or doorbell-both");
+                    die("--mode must be gate, copy, both, secure, secure-both, doorbell, doorbell-both, "
+                        "plain-doorbell or plain-doorbell-both");
                 break;
             case 'C':
                 if (strcmp(optarg, "cpu-to-gpu") == 0)
@@ -645,7 +662,10 @@ int main(int argc, char **argv)
     if (params->conf_computing && !(mode & cc_modes))
         die("in Confidential Computing mode only --mode doorbell, doorbell-both, secure or secure-both can run");
     if (!params->conf_computing && (mode & cc_modes))
-        die("--mode doorbell, doorbell-both, secure and secure-both need Confidential Computing mode");
+        die("--mode doorbell, doorbell-both, secure and secure-both need Confidential Computing mode; "
+            "without it, --mode plain-doorbell or plain-doorbell-both");
+    if (mode & UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL)
+        printf("plain doorbell: no keys, plain copies. For timing only: nothing proves that the GPU answered\n");
 
     if (run_stock) {
         UVM_TEST_HOST_SANITY_PARAMS stock_params;
@@ -662,8 +682,8 @@ int main(int argc, char **argv)
 
     /* Live rounds: the Sentry says how many, before anything is set up. */
     if (live_port) {
-        if (!(mode & UVM_TEST_DBLV_GATE_MODE_DOORBELL) || run_probe || nonces_path)
-            die("--live goes with --mode doorbell or doorbell-both, and not with --probe or --sentry-nonces");
+        if (!(mode & doorbells) || run_probe || nonces_path)
+            die("--live goes with a doorbell mode, and not with --probe or --sentry-nonces");
         link.timeout_ms = (unsigned)timeout_ms;
         if (shared_mailbox && !live_rdma)
             die("--shared-mailbox goes with --live-rdma");
@@ -794,13 +814,15 @@ int main(int argc, char **argv)
     if (run_strict) {
         if (!nonces_path && !live_port)
             die("--strict goes with --sentry-nonces or --live");
+        if (mode & UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL)
+            die("--strict is for a withheld key; the plain doorbell has no keys");
         mode |= UVM_TEST_DBLV_GATE_MODE_STRICT;
         printf("strict: a round with no nonce from the Sentry ends the run\n");
     }
 
     if (no_barrier) {
-        if (!(mode & UVM_TEST_DBLV_GATE_MODE_DOORBELL))
-            die("--no-barrier goes with --mode doorbell or doorbell-both");
+        if (!(mode & doorbells))
+            die("--no-barrier goes with a doorbell mode");
         mode |= UVM_TEST_DBLV_GATE_MODE_NO_BARRIER;
         printf("no flush after the marker or the decryption\n");
     }
@@ -887,11 +909,13 @@ int main(int argc, char **argv)
                done - own_nonces, own_nonces);
 
     printf("rounds run: %llu of %llu, flagged: %llu, park %llu us\n", done, rounds, flagged, park_us);
-    if (mode & UVM_TEST_DBLV_GATE_MODE_DOORBELL) {
+    if (mode & doorbells) {
+        const int plain = (mode & UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL) != 0;
+
         summarize("queuing the round", submit_ns, submit_count);
         if (mode & UVM_TEST_DBLV_GATE_MODE_MARKER)
-            summarize("doorbell to encrypted marker", gate_ns, gate_count);
-        summarize("doorbell to encrypted answer", copy_ns, copy_count);
+            summarize(plain ? "doorbell to marker" : "doorbell to encrypted marker", gate_ns, gate_count);
+        summarize(plain ? "doorbell to copy out" : "doorbell to encrypted answer", copy_ns, copy_count);
         /* gate_ns, already summarized, serves as scratch space. */
         if (copy_count > 0)
             summarize_by_channel(results, done, gate_ns);

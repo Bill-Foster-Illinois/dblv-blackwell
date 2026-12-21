@@ -11,7 +11,12 @@ call table, and the module's exit, where the test frees what it keeps from
 one run to the next. For step 3, the doorbell, it also adds a small
 hook to the driver's work launch in uvm_channel.c and uvm_channel.h: one push
 named by the test is queued with its doorbell held back, and the test rings
-the doorbell from the CPU. Other work is launched as before.
+the doorbell from the CPU. Other work is launched as before. For step 4, the
+doorbell without Confidential Computing, a second hook does the same in the
+driver's ordinary launch: GPPut is written, the doorbell is not.
+
+A tree patched by an earlier copy of this script, without the second hook,
+counts as patched: start from a fresh tree to get it.
 
 It does not use a diff, so it tolerates small differences between driver
 releases. It stops without writing anything if an anchor is missing, or if a
@@ -77,11 +82,26 @@ void uvm_dblv_gate_ring_doorbell(uvm_channel_t *channel)
     UVM_GPU_WRITE_ONCE(*channel->channel_info.workSubmissionOffset, TOKEN);
 }
 
+// DBLV gate test, step 4: the ordinary launch's write of GPPut
+// (write_gpu_put in the host HAL, Volta and later), without the doorbell
+// ring that ends it there. On a GPU that starts work on the GPPut write
+// alone (before Volta) the round runs early, and the test flags it.
+void uvm_dblv_gate_write_gpu_put_held(uvm_channel_t *channel, NvU32 gpu_put)
+{
+    if (channel->channel_info.dummyBar1Mapping)
+        UVM_GPU_READ_ONCE(*channel->channel_info.dummyBar1Mapping);
+
+    UVM_GPU_WRITE_ONCE(*channel->channel_info.gpPut, gpu_put);
+
+    wmb();
+}
+
 """
 
 HOOK_DECLARATIONS = """// DBLV gate test (uvm_dblv_gate_test.c), added by apply_to_driver.py.
 extern uvm_push_t *uvm_dblv_gate_hold_doorbell_push;
 void uvm_dblv_gate_ring_doorbell(uvm_channel_t *channel);
+void uvm_dblv_gate_write_gpu_put_held(uvm_channel_t *channel, NvU32 gpu_put);
 
 """
 
@@ -213,7 +233,42 @@ def patch_channel_c(text):
     )
     body = body[: ring.start()] + held + body[ring.end():]
 
-    return text[:start] + HOOK_DEFINITIONS.replace("TOKEN", token) + body + text[end:]
+    text = text[:start] + HOOK_DEFINITIONS.replace("TOKEN", token) + body + text[end:]
+    return patch_plain_launch(text)
+
+
+def patch_plain_launch(text):
+    """Step 4: hold the doorbell in the ordinary launch, internal_channel_submit_work()."""
+    starts = list(re.finditer(r"^static void internal_channel_submit_work\(", text, flags=re.MULTILINE))
+    if len(starts) != 1:
+        raise PatchError(f"{CHANNEL_C}: expected one internal_channel_submit_work(), found {len(starts)}")
+    start = starts[0].start()
+    end = text.find("\n}\n", start)
+    if end == -1:
+        raise PatchError(f"{CHANNEL_C}: the end of internal_channel_submit_work() was not found")
+    end += 3
+
+    body = text[start:end]
+    writes = list(re.finditer(r"^([ \t]+)gpu->parent->host_hal->write_gpu_put\(channel, new_gpu_put\);\n",
+                              body, flags=re.MULTILINE))
+    if len(writes) != 1:
+        raise PatchError(f"{CHANNEL_C}: expected one write_gpu_put() in internal_channel_submit_work(), "
+                         f"found {len(writes)}")
+    write = writes[0]
+    indent = write.group(1)
+    held = (
+        f"{indent}// DBLV gate test (uvm_dblv_gate_test.c), step 4: the push the test\n"
+        f"{indent}// names is queued, but its doorbell is left for the test to ring.\n"
+        f"{indent}if (push == READ_ONCE(uvm_dblv_gate_hold_doorbell_push)) {{\n"
+        f"{indent}    WRITE_ONCE(uvm_dblv_gate_hold_doorbell_push, NULL);\n"
+        f"{indent}    uvm_dblv_gate_write_gpu_put_held(channel, new_gpu_put);\n"
+        f"{indent}}}\n"
+        f"{indent}else {{\n"
+        f"{indent}    gpu->parent->host_hal->write_gpu_put(channel, new_gpu_put);\n"
+        f"{indent}}}\n"
+    )
+    body = body[: write.start()] + held + body[write.end():]
+    return text[:start] + body + text[end:]
 
 
 def patch_channel_h(text):

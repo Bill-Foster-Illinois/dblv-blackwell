@@ -655,8 +655,9 @@ void uvm_push_end(uvm_push_t *push)
     sim_abandon = false;
     sim_channel_error = false;
 
-    /* As the patched driver's launch through the work launch channel. */
-    if (g_uvm_global.conf_computing_enabled && push == uvm_dblv_gate_hold_doorbell_push && sim_fault != SIM_NO_HOLD) {
+    /* As the patched driver's launch: through the work launch channel in Confidential
+       Computing (step 3), or its ordinary launch without it (step 4). */
+    if (push == uvm_dblv_gate_hold_doorbell_push && sim_fault != SIM_NO_HOLD) {
         uvm_dblv_gate_hold_doorbell_push = NULL;
         hold = true;
     }
@@ -995,6 +996,8 @@ typedef struct
     NvU32 rounds;
     NvU32 silent_round;         /* send no nonce for this round; 0 for none */
     bool wrong_iv;              /* seal for the IV after the one posted */
+    bool plain;                 /* step 4: no keys; the nonce in the clear, the IV a stand-in */
+    bool iv_stand_in;           /* plain: every IV posted was the round's number, the rest zero */
     NvU32 answers_checked;      /* answers that opened to the nonce */
     NvU32 answers_seen;
     bool stamps_in_order;
@@ -1007,6 +1010,7 @@ static void *sim_live_sentry(void *argument)
     NvU32 k, b;
 
     sentry->stamps_in_order = true;
+    sentry->iv_stand_in = true;
     for (k = 1; k <= sentry->rounds; k++) {
         NvU8 secret[16], plain[16];
         UvmCslIv iv;
@@ -1022,13 +1026,25 @@ static void *sim_live_sentry(void *argument)
         memset(&iv, 0, sizeof(iv));
         memcpy(iv.iv, (const void *)box->ready_iv, 12);
         t_ready = box->t_ready_ns;
+        if (sentry->plain) {
+            static const NvU8 rest[8];
+
+            if (iv.iv[0] != (NvU8)k || iv.iv[1] != (NvU8)(k >> 8) || iv.iv[2] != 0 || iv.iv[3] != 0 ||
+                memcmp(iv.iv + 4, rest, 8) != 0)
+                sentry->iv_stand_in = false;
+        }
         if (sentry->wrong_iv)
             iv.iv[0]++;
         for (b = 0; b < 16; b++)
             secret[b] = (NvU8)(sim_mix(k * 31 + b) | 1);
         if (k != sentry->silent_round) {
             memcpy((void *)box->down.iv, iv.iv, 12);
-            sim_encrypt(sim_key, &iv, (NvU8 *)box->down.cipher, secret, 16, (NvU8 *)box->down.tag);
+            if (sentry->plain) {
+                memcpy((void *)box->down.cipher, secret, 16);
+                memset((void *)box->down.tag, 0, 16);
+            }
+            else
+                sim_encrypt(sim_key, &iv, (NvU8 *)box->down.cipher, secret, 16, (NvU8 *)box->down.tag);
             __sync_synchronize();
             box->down_seq = k;
         }
@@ -1040,8 +1056,9 @@ static void *sim_live_sentry(void *argument)
         __sync_synchronize();
         sentry->answers_seen++;
         memcpy(iv.iv, (const void *)box->up.iv, 12);
-        if (sim_decrypt(sim_key, &iv, plain, (const NvU8 *)box->up.cipher, 16, (const NvU8 *)box->up.tag) &&
-            memcmp(plain, secret, 16) == 0)
+        if (sentry->plain ? memcmp((const void *)box->up.cipher, secret, 16) == 0
+                          : sim_decrypt(sim_key, &iv, plain, (const NvU8 *)box->up.cipher, 16, (const NvU8 *)box->up.tag) &&
+                                memcmp(plain, secret, 16) == 0)
             sentry->answers_checked++;
         if (box->answer_flags == 0 &&
             !(t_ready <= box->t_seen_ns && box->t_seen_ns <= box->t_ring_ns && box->t_ring_ns <= box->t_answer_ns))
@@ -1668,6 +1685,123 @@ int main(void)
         sim_want_crypto = false;
         expect(release(RELEASE, 0) == NV_OK, "released");
         g_uvm_global.conf_computing_enabled = false;
+    }
+
+    /* ---- step 4: the doorbell without Confidential Computing ---- */
+    {
+        const NvU32 PLAIN = UVM_TEST_DBLV_GATE_MODE_PLAIN_DOORBELL;
+        const NvU32 LIVE = UVM_TEST_DBLV_GATE_MODE_LIVE;
+        sim_live_sentry_t sentry;
+
+        printf("35. Plain doorbell: a GPU that behaves, marker and copies, 64 rounds\n");
+        g_uvm_global.conf_computing_enabled = false;
+        for (i = 0; i < 3; i++)
+            memset(sim_all[i], 0, sizeof(sim_all[i]));
+        sim_fault = SIM_NORMAL;
+        sim_wake_delay_us = 20;
+        sim_cpu_rings = 0;
+        sim_cpu_decrypts = 0;
+        p = run(MARKER | PLAIN, 64, 50, 500);
+        expect(p.rmStatus == NV_OK && p.rounds_done == 64, "all 64 rounds ran");
+        expect(all_flags_are(&p, 0), "no round is flagged: nothing ran before the doorbell, and every answer is the nonce");
+        timed = true;
+        for (i = 0; i < p.rounds_done; i++) {
+            if (p.gate_ns[i] < 20000 || p.copy_ns[i] < p.gate_ns[i])
+                timed = false;
+        }
+        expect(timed, "every round took at least the wake delay after the doorbell, and the copy followed the marker");
+        expect(sim_cpu_rings == 64, "the CPU rang the doorbell once a round");
+        expect(uvm_dblv_gate_hold_doorbell_push == NULL, "no push is left held");
+        expect(sim_cpu_decrypts == 0 && sim_all[UVM_CHANNEL_TYPE_CPU_TO_GPU][0].cpu_encrypt_next == 0,
+               "nothing was encrypted or decrypted");
+        expect(p.channel_id[0] == 100 + 2 * UVM_CHANNEL_TYPE_CPU_TO_GPU, "the round ran on a CPU-to-GPU channel");
+        sim_wake_delay_us = 0;
+        p = run(PLAIN | NO_BARRIER, 8, 0, 500);
+        expect(p.rmStatus == NV_OK && p.rounds_done == 8 && all_flags_are(&p, 0) && p.gate_ns[0] == 0,
+               "no marker, no flushes, no park: passes, with no marker time");
+        sim_channel_choice = UVM_TEST_DBLV_GATE_CHANNEL_PICK(UVM_TEST_DBLV_GATE_CHANNEL_GPU_TO_CPU, 1);
+        p = run(PLAIN, 2, 0, 500);
+        expect(p.rmStatus == NV_OK && all_flags_are(&p, 0) && p.channel_id[0] == 100 + 2 * UVM_CHANNEL_TYPE_GPU_TO_CPU + 1,
+               "a chosen channel is used");
+        sim_channel_choice = UVM_TEST_DBLV_GATE_CHANNEL_CPU_TO_GPU;
+
+        printf("36. Plain doorbell: faults are flagged\n");
+        sim_fault = SIM_EARLY_LAUNCH;
+        p = run(MARKER | PLAIN, 4, 100, 100);
+        expect(p.rmStatus == NV_OK && all_flags_are(&p, UVM_TEST_DBLV_GATE_FLAG_NOT_HELD),
+               "work that starts before the doorbell: every round flagged 0x1");
+        sim_fault = SIM_DOORBELL_IGNORED;
+        p = run(PLAIN, 4, 0, 50);
+        expect(p.rmStatus != NV_OK && p.rounds_done == 1 && (p.flags[0] & UVM_TEST_DBLV_GATE_FLAG_OPEN_TIMEOUT),
+               "a GPU that ignores the doorbell: the round times out and the run ends");
+        sim_fault = SIM_NO_HOLD;
+        p = run(PLAIN, 4, 0, 100);
+        expect(p.rmStatus == NV_ERR_NOT_SUPPORTED && p.rounds_done == 1 && (p.flags[0] & UVM_TEST_DBLV_GATE_FLAG_NO_HOLD) &&
+               uvm_dblv_gate_hold_doorbell_push == NULL,
+               "a driver that does not hold the doorbell (an unpatched launch): flagged 0x20, and the run ends");
+        sim_fault = SIM_CORRUPT;
+        p = run(PLAIN, 2, 0, 50);
+        expect(p.rounds_done == 1 && p.flags[0] != 0 && p.rmStatus != NV_OK, "a damaged copy is never taken for the answer");
+        sim_fault = SIM_NORMAL;
+        p = run(MARKER | PLAIN, 4, 0, 500);
+        expect(p.rmStatus == NV_OK && all_flags_are(&p, 0), "the GPU still works after the faults");
+
+        printf("37. Plain doorbell: combinations that must be refused\n");
+        g_uvm_global.conf_computing_enabled = true;
+        sim_cc_plain_writes = 0;
+        p = run(PLAIN, 1, 0, 100);
+        expect(p.rmStatus == NV_ERR_NOT_SUPPORTED && p.rounds_done == 0 && sim_cc_plain_writes == 0,
+               "in Confidential Computing mode it is refused, before anything runs");
+        g_uvm_global.conf_computing_enabled = false;
+        expect(run(PLAIN | COPY, 1, 0, 100).rmStatus == NV_ERR_INVALID_ARGUMENT, "with the plain copy");
+        expect(run(PLAIN | DOORBELL, 1, 0, 100).rmStatus == NV_ERR_INVALID_ARGUMENT, "with the encrypted doorbell");
+        sim_want_crypto = true;
+        expect(run(PLAIN, 1, 0, 100).rmStatus == NV_ERR_INVALID_ARGUMENT, "with crypto records");
+        sim_want_crypto = false;
+        sim_sentry_seal(0, 4, sim_key);
+        expect(run(PLAIN | UVM_TEST_DBLV_GATE_MODE_SENTRY_NONCE, 1, 0, 100).rmStatus == NV_ERR_INVALID_ARGUMENT,
+               "with a table of the Sentry's nonces");
+        sim_pass_nonces = false;
+        sim_nonce_count = 0;
+        expect(run(MARKER | PLAIN | UVM_TEST_DBLV_GATE_MODE_PROBE, 1, 0, 100).rmStatus == NV_ERR_INVALID_ARGUMENT,
+               "with a probe");
+        memset(&sim_mailbox, 0, sizeof(sim_mailbox));
+        sim_pass_mailbox = &sim_mailbox;
+        expect(run(PLAIN | LIVE | UVM_TEST_DBLV_GATE_MODE_STRICT, 1, 0, 100).rmStatus == NV_ERR_INVALID_ARGUMENT,
+               "live and strict: strict is for a withheld key");
+        sim_pass_mailbox = NULL;
+
+        printf("38. Plain doorbell: live rounds, the nonce in the clear through the mailbox\n");
+        memset(&sentry, 0, sizeof(sentry));
+        sentry.plain = true;
+        p = run_live(PLAIN | LIVE, 8, 500, &sentry);
+        expect(p.rmStatus == NV_OK && p.rounds_done == 8 && all_flags_are(&p, 0), "8 live rounds, none flagged");
+        expect(sentry.iv_stand_in, "each ready gave the round's number as the IV, the rest zero");
+        expect(sentry.answers_seen == 8 && sentry.answers_checked == 8,
+               "the Sentry got all 8 answers back, and each is its nonce");
+        expect(sentry.stamps_in_order, "the test's stamps are in order: posted, nonce seen, doorbell, answer");
+        memset(&sentry, 0, sizeof(sentry));
+        sentry.plain = true;
+        sentry.silent_round = 2;
+        p = run_live(MARKER | PLAIN | LIVE, 4, 100, &sentry);
+        expect(p.rmStatus == NV_OK && p.rounds_done == 4 && p.flags[1] == UVM_TEST_DBLV_GATE_FLAG_OWN_NONCE &&
+               p.flags[0] == 0 && p.flags[2] == 0 && sentry.answers_seen == 4 && sentry.answers_checked == 3,
+               "a Sentry silent for round 2: the test's own nonce, flagged, and the run goes on");
+        memset(&sentry, 0, sizeof(sentry));
+        sentry.plain = true;
+        sentry.wrong_iv = true;
+        p = run_live(PLAIN | LIVE, 2, 100, &sentry);
+        expect(p.rmStatus == NV_OK && all_flags_are(&p, UVM_TEST_DBLV_GATE_FLAG_OWN_NONCE) && sentry.answers_checked == 0,
+               "a nonce sent for another round's IV is not used");
+        sim_fault = SIM_EARLY_LAUNCH;
+        memset(&sentry, 0, sizeof(sentry));
+        sentry.plain = true;
+        p = run_live(PLAIN | LIVE, 1, 50, &sentry);
+        expect(p.rounds_done == 1 && p.rmStatus != NV_OK && (p.flags[0] & UVM_TEST_DBLV_GATE_FLAG_NOT_HELD) &&
+               sentry.answers_seen == 1 && sentry.answers_checked == 0,
+               "live, work that starts before the doorbell copies the stale value: flagged, posted, and no answer checks");
+        sim_fault = SIM_NORMAL;
+        expect(release(RELEASE, 0) == NV_OK, "released");
     }
 
     pthread_mutex_lock(&sim_lock);

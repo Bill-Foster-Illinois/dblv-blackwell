@@ -4,7 +4,7 @@
  * the host names, sends it, and times until the GPU's answer comes back.
  * Then it opens the answer and checks it is the nonce.
  *
- *   dblv_live KEY CHANNEL [--host ADDRESS] [--port N] [--rounds N]
+ *   dblv_live KEY CHANNEL | --plain  [--host ADDRESS] [--port N] [--rounds N]
  *             [--gap-us N] [--timeout-ms N] [--busy-poll] [--cpu N] [--out FILE]
  *             [--rdma [--shared] [--warmup N [--warmup-delay-us N]]]
  *             [--pull [--pull-pace-ns N] [--pull-depth N] [--pull-connections 1|2] [--pull-stamps]]
@@ -48,6 +48,11 @@
  * CHANNEL the channel's place in the seed chain (dblv_nonce find, or the one
  * the Sentry withheld). The host's runner listens on --host and --port
  * (default 127.0.0.1, 2325).
+ *
+ * --plain, in place of KEY and CHANNEL: for the host's plain doorbell
+ * (dblv_gate --mode plain-doorbell, no Confidential Computing). No keys:
+ * the nonce goes in the clear, and an answer checks if it is the nonce. For
+ * timing only, since the host could answer for the GPU.
  *
  * The Sentry refuses to seal for an IV that is not after the last one it
  * sealed for. Two nonces sealed under one key and IV would give away their
@@ -115,11 +120,19 @@ static uint64_t now_ns(void)
     return (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec;
 }
 
+/* --plain: no keys. "Sealing" copies the nonce, and "opening" copies the answer back. */
+static bool g_plain = false;
+
 static bool gcm_seal(const uint8_t key[32], const uint8_t iv[12], const uint8_t plain[16], uint8_t cipher[16],
                      uint8_t tag[16])
 {
     size_t size = 16;
 
+    if (g_plain) {
+        memcpy(cipher, plain, 16);
+        memset(tag, 0, 16);
+        return true;
+    }
     return libspdm_aead_aes_gcm_encrypt(key, 32, iv, 12, NULL, 0, plain, 16, tag, 16, cipher, &size) && size == 16;
 }
 
@@ -128,6 +141,10 @@ static bool gcm_open(const uint8_t key[32], const uint8_t iv[12], const uint8_t 
 {
     size_t size = 16;
 
+    if (g_plain) {
+        memcpy(plain, cipher, 16);
+        return true;
+    }
     return libspdm_aead_aes_gcm_decrypt(key, 32, iv, 12, NULL, 0, cipher, 16, tag, 16, plain, &size) && size == 16;
 }
 
@@ -567,7 +584,7 @@ _Static_assert(offsetof(UVM_TEST_DBLV_GATE_MAILBOX, down_seq) ==
 
 static void usage(void)
 {
-    fprintf(stderr, "usage: dblv_live KEY CHANNEL [--host ADDRESS] [--port N] [--rounds N] [--gap-us N]\n"
+    fprintf(stderr, "usage: dblv_live KEY CHANNEL | --plain  [--host ADDRESS] [--port N] [--rounds N] [--gap-us N]\n"
                     "                 [--timeout-ms N] [--busy-poll] [--cpu N] [--out FILE]\n"
                     "                 [--hw-stamps INTERFACE]\n"
                     "                 [--rdma [--shared] [--warmup N [--warmup-delay-us N]] [--card-times]]\n"
@@ -623,17 +640,25 @@ int main(int argc, char **argv)
     uint64_t t_rx;
     int sock, a;
     char *end;
+    int first_option = 3;
 
-    if (argc < 3) {
-        usage();
-        return 2;
+    if (argc >= 2 && strcmp(argv[1], "--plain") == 0) {
+        g_plain = true;
+        channel = 0;
+        first_option = 2;
     }
-    channel = strtoul(argv[2], &end, 10);
-    if (*end != '\0' || channel > 65535) {
-        usage();
-        return 2;
+    else {
+        if (argc < 3) {
+            usage();
+            return 2;
+        }
+        channel = strtoul(argv[2], &end, 10);
+        if (*end != '\0' || channel > 65535) {
+            usage();
+            return 2;
+        }
     }
-    for (a = 3; a < argc; a++) {
+    for (a = first_option; a < argc; a++) {
         if (strcmp(argv[a], "--host") == 0 && a + 1 < argc)
             host = argv[++a];
         else if (strcmp(argv[a], "--port") == 0 && a + 1 < argc) {
@@ -693,7 +718,13 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    /* The channel's two keys. */
+    /* The channel's two keys, unless plain. */
+    if (g_plain) {
+        memset(h2d, 0, sizeof(h2d));
+        memset(d2h, 0, sizeof(d2h));
+        printf("plain: no keys; the nonce goes in the clear. For timing only: nothing proves that the GPU answered\n");
+        goto keys_done;
+    }
     key_file = fopen(argv[1], "rb");
     if (!key_file || fread(master, 1, sizeof(master), key_file) != sizeof(master)) {
         fprintf(stderr, "dblv_live: cannot read a 32-byte key from %s\n", argv[1]);
@@ -712,6 +743,7 @@ int main(int argc, char **argv)
     }
     nv_wipe(master, sizeof(master));
     nv_wipe(&chain, sizeof(chain));
+keys_done:
 
     if (cpu >= 0) {
         cpu_set_t set;
