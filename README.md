@@ -79,7 +79,7 @@ Stages 0 and 1 need no GPU and cost nothing, and just verify the software setup 
 | [1. No GPU](docs/03-no-gpu.md) | Run the self-tests and simulators: the keys match NVIDIA's, the relay works, the round's logic holds | the same | free |
 | [2. The network](docs/04-network-two-cpu-vms.md) | Time RDMA and live rounds between two cloud VMs | two small CPU VMs | about $0.25 |
 | [3. The GPU](docs/05-gpu-session.md) | Run the key exchange through the relay, measure the GPU's floor, withhold a key, run strict rounds | one confidential GPU VM | about $10 |
-| [4. Across a network](docs/06-gpu-from-another-machine.md) | Time the real GPU from another machine, over RDMA and UDP | the GPU VM and a CPU VM | in stage 3 |
+| [4. Across a network](docs/06-gpu-from-another-machine.md) | Time the real GPU from another machine, over RDMA and UDP | the GPU VM and a CPU VM | about $20 |
 
 Start with [what you need](docs/01-what-you-need.md) and [how it works](docs/how-it-works.md). Before renting anything, read the [lessons learned](docs/08-lessons-learned.md): each one cost us a restart, or an afternoon.
 
